@@ -16,3 +16,5 @@ __pycache__
 Out*.npz
 Out*
 slurm-*.out
+
+/eccPN/diagnostics-local/

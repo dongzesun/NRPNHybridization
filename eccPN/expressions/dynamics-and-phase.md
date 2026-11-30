@@ -261,6 +261,8 @@ With identical SH incoming data, the full model reaches its third pericenter $24
 
 ### Formal coefficients and finite-trajectory accuracy
 
+The [secular and quasi-circular diagnostics notebook](../diagnostics/secular-qc-diagnostics.ipynb) tabulates measured and reference coefficients by PN order and plots the accumulated phase differences after two orbital cycles.
+
 Formal order is tested by projecting a derivative onto a power of $c^{-1}$. For example, writing $D=D_0+D_{[2]}+\cdots$, with $D_0=\mathbf v\cdot\partial_{\mathbf x}+\mathbf a_N\cdot\partial_{\mathbf v}$, gives $[DP]_{[2]}=D_0P_{[2]}+D_{[2]}P_N$ for a local source. Integrating an equation truncated in the force and evaluating this derivative along the full numerical orbit retain products of higher grade. Independent comparisons therefore address different questions.
 
 * On a common periodic past, the test compares secular $dx_\Omega/dt$ and $de_t/dt$ with 3PN quasi-Keplerian results, where $x_\Omega=(Gm\Omega_\phi/c^3)^{2/3}$. At $\nu=1/4,3/16,8/81$, $x_\Omega=0.012,0.031$ and $e_t=0,0.15,0.42,0.60$, the largest relative discrepancy of the compared 3PN rate coefficients was $1.46\times10^{-10}$. The circular chirp and inverse orbital phase coefficients agreed to $1.33\times10^{-10}$ and $1.13\times10^{-9}$. The periodic past fixes the hereditary convention on both sides. [3PN eccentric energy flux](https://arxiv.org/abs/0711.0302v2) · [Angular momentum flux and secular elements](https://arxiv.org/abs/0908.3854v2)

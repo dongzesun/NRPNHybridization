@@ -41,7 +41,7 @@ the same history.
 The [equations for 3PN phasing](expressions/README.md) derive the retarded force,
 the matching to harmonic worldlines and the radiation on this orbit. The accompanying
 coefficient tables and symbolic calculations let you reconstruct the source derivatives
-and the local force at a general eccentric state.
+and the local force at a general eccentric state. The [diagnostic notebooks](diagnostics/README.md) compare these predictions with independent formulas, finite-orbit measurements and numerical controls.
 
 Here $G=c=m=1$. Two bodies with mass ratio 3 approach on a parabolic
 orbit. The input 32 is the Newtonian pericenter parameter in units of
