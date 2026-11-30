@@ -5,7 +5,7 @@ from functools import cache, cached_property
 
 import numpy as np
 
-from .history import integrate_log_panel
+from .history import batched_log_weights, integrate_log_panel
 from .tails import _force_sources, _sixth_source, _stf, _tail_basis, quadrupole_tail_sources
 
 
@@ -82,6 +82,29 @@ def near_moments(panel,time,start):
     orders = np.arange(1,len(polynomial)+1)
     coefficient = np.tensordot(original_width*(y**orders-x**orders)/orders,polynomial,axes=1)
     return np.stack((near_log_panel(panel,time,start,1.),coefficient))
+
+
+def _recent_moments(panels, time, start):
+    """Sum recent log/constant moments on the same clipped, accepted polynomials."""
+    panels = list(panels)
+    total = np.zeros((2, 3, 3))
+    # Only the first panel can be clipped at the left boundary. The batched
+    # analytic weights already clip the last panel at the requested time.
+    if panels and panels[0].start < start:
+        total += near_moments(panels[0], time, start)
+        panels = panels[1:]
+    if len(panels) < 8:
+        return sum((near_moments(panel, time, start) for panel in panels), total)
+    starts = np.array([panel.start for panel in panels])
+    ends = np.array([panel.end for panel in panels])
+    coefficients = np.zeros((len(panels), 3, 3, 3))
+    for index, panel in enumerate(panels):
+        values = panel.coefficients[:, 2]
+        coefficients[index, :len(values)] = values
+    for k, power in enumerate((1, 0)):
+        weights = batched_log_weights(starts, ends, time, 1., power)
+        total[k] += np.einsum("pd,pdij->ij", weights, coefficients)
+    return total
 
 
 @dataclass(frozen=True)
@@ -173,7 +196,7 @@ def _parts_moments(history,time,lag,trial):
     if trial is not None and trial.start<split:
         far += inverse_four_panel(trial,time,split,3)
     result[0] -= 6*far
-    result += sum((near_moments(panel,time,split) for panel in recent),np.zeros((2,3,3)))
+    result += _recent_moments(recent,time,split)
     if trial is not None:
         result += near_moments(trial,time,split)
     return result

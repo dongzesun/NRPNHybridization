@@ -13,6 +13,7 @@ from .history import PanelHistory, SourcePanel, reuse_radiation_weights
 from .incoming_waveform import IncomingMomentHistory, IncomingWaveform
 from .leading_modes import leading_mode_coefficients
 from .mpm import _contraction_equation, _LEVI_CIVITA, instantaneous_corrections
+from .ordinary_wave_endpoints import EndpointLogHistory
 from .multipoles import known_local_quadrupole_grade_eight, nonlocal_quadrupole_grade_eight
 from .projection import project_stf, stf_tensor
 from .radiative_quadrupole import mpm_quadrupole_interactions
@@ -247,6 +248,8 @@ def finite_radiation_available(
             binary, position, velocity, history.harmonic_scale, history.infrared_scale,
             history.dipole_grades, maximum,
         )
+    if isinstance(log_history, EndpointLogHistory):
+        log_history.endpoint = time, current
     derivatives = (1,) if news_only else (0, 1)
     result = ({}, {})
     tensors = {}

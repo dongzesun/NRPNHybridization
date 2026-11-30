@@ -32,8 +32,8 @@ def _projector(ell, m):
     return tensor
 
 
-def project_stf(binary, rank, tensor, kind="mass"):
-    """Return asymptotic strain contributions of a single radiative tensor."""
+def _projection_scale(binary, rank, kind):
+    """Normalization of the STF to distance-scaled strain map."""
     normalization = 16 * pi * binary.G / (sqrt(2) * binary.c**(rank + 2) * prod(range(1, 2 * rank + 2, 2)))
     if kind == "mass":
         scale = normalization * sqrt((rank + 1) * (rank + 2) / (2 * rank * (rank - 1)))
@@ -41,6 +41,12 @@ def project_stf(binary, rank, tensor, kind="mass"):
         scale = 2j * normalization / binary.c * sqrt(rank * (rank + 2) / (2 * (rank + 1) * (rank - 1)))
     else:
         raise ValueError("Multipole type must be mass or current.")
+    return scale
+
+
+def project_stf(binary, rank, tensor, kind="mass"):
+    """Return asymptotic strain contributions of a single radiative tensor."""
+    scale = _projection_scale(binary, rank, kind)
     return {
         (rank, m): scale * np.tensordot(tensor, _projector(rank, m), axes=rank)
         for m in range(-rank, rank + 1)
@@ -66,3 +72,12 @@ def stf_tensor(raw, rank):
         field = np.multiply.outer(contraction, harmonic.conj()).real
         result += normalization * (2 if m else 1) * field
     return result
+
+def mass_stf_from_modes(binary, rank, modes):
+    """Invert the mass-type projection for signed electric-parity strain modes."""
+    normalization = 4*pi*factorial(rank)/prod(range(1,2*rank+2,2))
+    scale = normalization/_projection_scale(binary,rank,"mass")
+    tensor = np.zeros((3,)*rank)
+    for m,value in modes.items():
+        tensor += scale*(value*_projector(rank,m).conj()).real
+    return tensor

@@ -21,6 +21,7 @@ class IncomingWaveform:
     dipoles: dict
     maximum_grade: int
     order: int
+    prescribed_through: float | None = None
 
     @cached_property
     def grid(self):
@@ -49,7 +50,7 @@ class IncomingWaveform:
             "binary": asdict(self.binary), "orbit": asdict(self.orbit), "harmonic": self.harmonic_scale,
             "kind": "hyperbolic" if isinstance(self.orbit, IncomingOrbit) else "parabolic",
             "infrared": self.infrared_scale, "dipoles": {g: np.asarray(v).tolist() for g,v in self.dipoles.items()},
-            "grade": self.maximum_grade, "nodes": self.order,
+            "grade": self.maximum_grade, "nodes": self.order,"prescribed_through": self.prescribed_through,
         }
 
     @classmethod
@@ -66,7 +67,7 @@ class IncomingWaveform:
         return cls(
             Binary(**record["binary"]), orbit,
             record["harmonic"], record["infrared"], {int(g): np.asarray(v) for g,v in record["dipoles"].items()},
-            record["grade"], record["nodes"],
+            record["grade"], record["nodes"],record.get("prescribed_through"),
         )
 
 

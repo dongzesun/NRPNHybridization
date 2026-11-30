@@ -128,11 +128,7 @@ def dynamical_tail(binary, time, state, history, trial=None, *, split_time=None)
     """Relative acceleration of Section 4, on the covered finite history."""
     position, velocity = state[:3], state[3:]
     radius = np.linalg.norm(position)
-    normal = position / radius
-    s = normal @ velocity
-    w = velocity @ velocity
     gm = binary.G * binary.mass
-    u = gm / radius
     scale = 2*radius/binary.c
     if split_time is None:
         log_integral = history.integral(time,scale,trial=trial)[2]
@@ -140,11 +136,21 @@ def dynamical_tail(binary, time, state, history, trial=None, *, split_time=None)
         from .tail_parts import fourfold_tail_integral
         log_integral = fourfold_tail_integral(history,time,scale,split_time,trial)
     retarded = -8 * binary.G * gm / (5 * binary.c**8) * (log_integral @ position)
-    local = 16 * gm**3 * binary.nu / (15 * binary.c**8 * radius**4) * (
+    return retarded + local_dynamical_tail(binary, position, velocity)
+
+
+def local_dynamical_tail(binary, position, velocity):
+    """Local part paired with the 4PN SH kernel at scale 2r/c."""
+    radius = np.linalg.norm(position)
+    normal = position / radius
+    s = normal @ velocity
+    w = velocity @ velocity
+    gm = binary.G * binary.mass
+    u = gm / radius
+    return 16 * gm**3 * binary.nu / (15 * binary.c**8 * radius**4) * (
         normal * (-6 * u**2 + 70 * u * s**2 - 36 * u * w + 608 * s**4 - 471 * s**2 * w + 30 * w**2)
         - 3 * s * velocity * (37 * u + 136 * s**2 - 63 * w)
     )
-    return retarded + local
 
 
 def radiative_tail(binary, time, history, radiative_scale):
@@ -159,3 +165,18 @@ def radiative_tail(binary, time, history, radiative_scale):
             boundary = boundary - history.incoming.at_cutoff()[0]
         tail[1] += boundary * (np.log((time - history.start) / scale) + 11 / 12)
     return (2 * binary.G * binary.mass / binary.c**3) * tail
+
+
+def finite_parts_history(binary, orbital_prefix):
+    """Sample the production primitive tail on one finite SH worldline."""
+    from functools import partial
+    from .history import PanelHistory, SourcePanel
+    from .tail_parts import parts_jet
+
+    source = partial(parts_jet, binary)
+    panels = []
+    for a,b in zip(orbital_prefix.boundaries[:-1],orbital_prefix.boundaries[1:]):
+        states = [np.concatenate(orbital_prefix.state(t)) for t in (a,(a+b)/2,b)]
+        panel = primitive_tail_panel(binary,source,states,b-a)
+        panels.append(SourcePanel(a,b,panel))
+    return PanelHistory(orbital_prefix.boundaries[0],(5,3,3),orbital_prefix.identity,tuple(panels))

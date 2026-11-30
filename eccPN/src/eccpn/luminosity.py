@@ -154,6 +154,31 @@ def mode_luminosity(binary, news, max_grade):
     return result
 
 
+def mode_angular_momentum_flux(binary, strain, news, max_grade):
+    """Outward native J flux from distance-scaled strain and its source-time derivative.
+
+    Use Im[conj(N_lm) (L H)_lm] for H = R(h_plus - i h_cross). The
+    strain's integration constant is part of the angular-momentum convention.
+    Both signed m and the explicit PN grades belong in the input.
+    """
+    fields = {}
+    for (grade, ell, m), value in strain.items():
+        fields.setdefault(ell, {}).setdefault(grade, {})[m] = value
+    scale = binary.c**3 / (16*np.pi*binary.G)
+    result = {}
+    for (g, ell, m), derivative in news.items():
+        for h, modes in fields.get(ell, {}).items():
+            grade = g+h
+            if grade > max_grade:
+                continue
+            lower = np.sqrt((ell+m)*(ell-m+1))*modes.get(m-1, 0)
+            upper = np.sqrt((ell-m)*(ell+m+1))*modes.get(m+1, 0)
+            axes = ((lower+upper)/2, (lower-upper)/(2j), m*modes.get(m, 0))
+            contribution = np.stack([scale*np.imag(np.conj(derivative)*axis) for axis in axes], axis=-1)
+            result[grade] = result.get(grade, 0) + contribution
+    return result
+
+
 def angular_momentum_flux(binary, radiative_moments, max_grade):
     """Native angular-momentum flux from STF strain/news by explicit grade."""
     result = {}

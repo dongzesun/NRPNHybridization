@@ -329,8 +329,8 @@ class SeparatedLogRate:
 class RadiativeLogHistory:
     """Per-radiation-call cache of source and product histories for the split backend."""
 
-    def __init__(self, history, lag):
-        if history.incoming is None:
+    def __init__(self, history, lag, *, finite_boundary=False):
+        if history.incoming is None and not finite_boundary:
             raise ValueError("The split radiative backend requires a matched incoming waveform.")
         self.moments = history.covered_moments()
         self.lag = lag

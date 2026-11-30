@@ -14,7 +14,7 @@ from scipy.integrate import solve_ivp
 from .conventions import Accuracy, Binary, COMPLETE_SECTOR_MODELS, HEREDITARY_MODELS, SH_MODELS
 from .hereditary import AcceptedHistory, integrate_hereditary
 from .history import PanelHistory, TailInitialData
-from .local_force import higher_local_acceleration
+from .local_force import harmonic_2pm_5p5pn, higher_local_acceleration
 from .nonlinear_force import sh_nonlinear_5pn_terms
 from .recoil import recoil_accelerations, recoil_fluxes
 from .compressed_history import CompressedPanelHistory
@@ -69,6 +69,12 @@ class Trajectory:
         values = self._values(times)
         return values[..., :3], values[..., 3:6]
 
+    def phasing(self, times=None, *, azimuth_reference=None):
+        """Return source-time radial motion, unwrapped orbital azimuth and apsidal events."""
+        from .phasing import orbital_phasing
+
+        return orbital_phasing(self, times, azimuth_reference=azimuth_reference)
+
     def recoil(self, times):
         """Return the two recoil contributions and CM integral at the given times."""
         if self.accuracy.dynamics not in SH_MODELS:
@@ -81,6 +87,21 @@ class Trajectory:
         position,velocity = self.state(times)
         sectors = self.accuracy.selected_nonlinear_5pn_sectors
         return sh_nonlinear_5pn_terms(self.binary,position,velocity,sectors) if sectors else {}
+
+    def partial_5p5pn_terms(self, times):
+        """Selected 5.5PN terms in SH coordinates at the requested source times."""
+        position, velocity = self.state(times)
+        terms = {}
+        if self.accuracy.include_5p5pn_2pm:
+            terms["local_2pm"] = harmonic_2pm_5p5pn(self.binary, position, velocity)
+        if self.accuracy.tail_of_tail_log_scale is not None:
+            from .tail_of_tail import history_tail_of_tail_log
+            states = np.concatenate((position,velocity),axis=-1).reshape(-1,6)
+            values = [history_tail_of_tail_log(self.binary, t, state, self.history, None,
+                                               self.accuracy.tail_of_tail_log_scale)
+                      for t,state in zip(np.asarray(times).flat,states)]
+            terms["tail_of_tail_log"] = np.array(values).reshape(position.shape)
+        return terms
 
     def body_states(self, times):
         """Evaluate the two standard harmonic worldlines on covered source times."""
@@ -119,6 +140,10 @@ def evolve(binary, initial_state, prehistory, time_span, accuracy=None, *, execu
     For hereditary dynamics, parallel_orbit adds one coarse-step process
     independent of that executor and the coordinating process.
     """
+    from .local_reaction_chart import PhasingAccuracy
+    if isinstance(accuracy,PhasingAccuracy):
+        from .ordinary_single_field import evolve_requested_phasing
+        return evolve_requested_phasing(binary,initial_state,prehistory,time_span,accuracy,parallel_orbit)
     accuracy = Accuracy() if accuracy is None else accuracy
     accuracy = _resolve_full_accuracy(binary,accuracy,prehistory)
     if accuracy.dynamics not in HEREDITARY_MODELS and prehistory is not None:
@@ -154,15 +179,21 @@ def evolve(binary, initial_state, prehistory, time_span, accuracy=None, *, execu
     return Trajectory(binary, (start, stop), accuracy, solution.sol)
 
 
-def _configuration(binary, accuracy):
+def _configuration(binary, accuracy, *, parabolic_series=False):
     payload = sha256(json.dumps((asdict(binary), asdict(accuracy)), sort_keys=True).encode())
     package = files("eccpn")
     names = ("dynamics.py", "tails.py", "history.py", "incoming.py", "recoil.py",
              "hereditary.py", "local_force.py", "generated/sh_local.py")
+    if parabolic_series:
+        names += ("parabolic_series.py", "generated/parabolic_incoming.py")
     if accuracy.dynamics in COMPLETE_SECTOR_MODELS:
         names += ("nonlinear_force.py","generated/radiative_reaction_5pn.py",
                   "conventions.py","radiation.py","consistent_tail.py","radiation_kernels.py",
                   "radiative_quadrupole.py","luminosity.py","memory.py")
+    if accuracy.include_5p5pn_2pm:
+        names += ("generated/harmonic_2pm_rr.py",)
+    if accuracy.tail_of_tail_log_scale is not None:
+        names += ("tail_of_tail.py","generated/tail_of_tail_source.py")
     if accuracy.compress_history:
         names += ("compressed_history.py",)
     if accuracy.causal_tail_interpolation == "integration_by_parts":
@@ -226,6 +257,11 @@ def _orbital_rhs(binary, accuracy, time, state, history, trial):
             binary, position, velocity, leading_recoil, next_recoil, center,
         )
         relative = newtonian + reaction + tail + conservative + matter + recoil + promoted
+        if accuracy.include_5p5pn_2pm:
+            relative += harmonic_2pm_5p5pn(binary, position, velocity)
+        if accuracy.tail_of_tail_log_scale is not None:
+            from .tail_of_tail import history_tail_of_tail_log
+            relative += history_tail_of_tail_log(binary, time, state, history, trial, accuracy.tail_of_tail_log_scale)
         nonlinear_sectors = accuracy.selected_nonlinear_5pn_sectors
         if nonlinear_sectors:
             relative += sum(sh_nonlinear_5pn_terms(binary,position,velocity,nonlinear_sectors).values())
@@ -238,8 +274,16 @@ def _evolve_tail(binary, initial, prehistory, start, stop, accuracy, executor, p
     asymptotic_residual = None
     orbital_prefix = None
     incoming_orbit = None
-    configuration = _configuration(binary, accuracy)
     restart = prehistory if isinstance(prehistory, AcceptedHistory) else None
+    orbit = (getattr(restart.history.incoming, "orbit", None) if restart is not None
+             else getattr(prehistory, "incoming_orbit", None))
+    from .incoming import ParabolicOrbit
+    uses_series = isinstance(orbit, ParabolicOrbit) and orbit.asymptotic_order >= 3
+    if uses_series and orbit.harmonic_scale != accuracy.harmonic_scales[0]:
+        raise ValueError("The parabolic incoming orbit and the evolution require the same 3PN SH scale.")
+    if uses_series and orbit.asymptotic_order == 4 and orbit.second_harmonic_scale != accuracy.harmonic_scales[1]:
+        raise ValueError("The parabolic incoming orbit and the evolution require the same second SH scale.")
+    configuration = _configuration(binary, accuracy, parabolic_series=uses_series)
     if restart is not None:
         if restart.configuration != configuration:
             raise ValueError("Checkpoint evolution configuration differs. Replay with its original version "
@@ -266,7 +310,10 @@ def _evolve_tail(binary, initial, prehistory, start, stop, accuracy, executor, p
                     incoming_identity(binary, incoming_orbit) != prehistory.identity or
                     incoming_identity(force.binary, force.orbit) != prehistory.identity):
                 raise ValueError("The physical force and orbital prefixes must share the incoming identity.")
+    uses_tail_of_tail = accuracy.tail_of_tail_log_scale is not None
     source_shape = (5,3,3) if uses_parts and restart is not None else (3,3,3)
+    if uses_tail_of_tail and restart is not None:
+        source_shape = (source_shape[0] + 4, 3, 3)
     if (not isinstance(prehistory, (PanelHistory,CompressedPanelHistory)) or not (prehistory.panels or prehistory.incoming)
             or prehistory.end != start or prehistory.source_shape != source_shape):
         raise ValueError("The tail development model requires finite source panels ending at the initial time.")
@@ -280,6 +327,9 @@ def _evolve_tail(binary, initial, prehistory, start, stop, accuracy, executor, p
 
     expected = (parts_jet(binary, initial) if uses_parts and prehistory.source_shape == (5,3,3)
                 else _ordinary_tail_source(binary, initial))
+    if uses_tail_of_tail and restart is not None:
+        from .tail_of_tail import augmented_tail_source
+        expected = augmented_tail_source(binary, uses_parts, initial)
     if prehistory.panels:
         joined_source = np.sum(prehistory.panels[-1].coefficients, axis=0)
         if np.max(np.abs(joined_source - expected)) > 1e-10 * np.max(np.abs(expected)):
@@ -300,18 +350,18 @@ def _evolve_tail(binary, initial, prehistory, start, stop, accuracy, executor, p
             remote = PartsIncomingTail(prehistory.incoming,incoming_orbit,binary)
             prehistory = PanelHistory(prehistory.start,(5,3,3),prehistory.identity,incoming=remote)
         elif orbital_prefix is not None:
-            from .history import SourcePanel
-            def sample(t):
-                return np.concatenate(orbital_prefix.state(t))
-            panels = []
-            for a,b in zip(orbital_prefix.boundaries[:-1],orbital_prefix.boundaries[1:]):
-                panel = primitive_tail_panel(binary,partial(parts_jet,binary),(sample(a),sample((a+b)/2),sample(b)),b-a)
-                panels.append(SourcePanel(a,b,panel))
-            prehistory = PanelHistory(prehistory.start,(5,3,3),prehistory.identity,tuple(panels))
+            from .tails import finite_parts_history
+            prehistory = finite_parts_history(binary, orbital_prefix)
         else:
             raise ValueError("The integration-by-parts tail needs a supplied phase-space prehistory.")
 
     source = partial(parts_jet if uses_parts else _ordinary_tail_source, binary)
+    if uses_tail_of_tail:
+        from .tail_of_tail import augment_tail_history, augmented_tail_source
+        if restart is None:
+            prehistory = augment_tail_history(binary, prehistory, orbital_prefix,
+                                              incoming_orbit, accuracy.tail_of_tail_nodes, initial)
+        source = partial(augmented_tail_source, binary, uses_parts)
     rhs = partial(_orbital_rhs, binary, accuracy)
     if parallel_orbit:
         solver_options["parallel_orbit"] = True

@@ -2,14 +2,19 @@
 
 Tools for aligning and hybridizing numerical-relativity waveforms with post-Newtonian waveforms.
 
-The main driver is `Hybridization.py`.  The post-Newtonian waveform implementation lives in
+The main driver is `Hybridization.py`.  Its post-Newtonian waveform implementation lives in
 `PYPostNewtonian/Code`; those Python files are generated from notebooks and should be treated as
 physics outputs, not hand-edited implementation code.
+
+The `eccPN` package also evolves the orbital phase of two nonspinning bodies on an eccentric orbit.
+Its 3PN phasing model follows each close passage and includes radiation reaction through 5.5PN.
+See [3PN orbital phasing](eccPN/README.md#3pn-orbital-phasing) for a parabolic encounter you can run.
 
 ## Repository Layout
 
 - `Hybridization.py` - command-line driver for NR/CCE to PN alignment and hybridization.
 - `PNBMS.py` - BMS-frame mapping helpers used by the driver.
+- `eccPN/` - direct eccentric-orbit evolution and gravitational radiation.
 - `PYPostNewtonian/Code/` - generated PN evolution and waveform modules used at runtime.
 - `PYPostNewtonian/PNTerms/` - symbolic PN terms and source notebooks used by the code generator.
 - `PYPostNewtonian/Utilities/` - notebook/code-generation helpers.

@@ -17,6 +17,7 @@ from .history import PanelHistory, SourcePanel
 from .conventions import Binary
 from .incoming import (IncomingOrbit, IncomingQuadrupole, ParabolicOrbit, ParabolicQuadrupole,
                        SampledIncomingTail, incoming_identity, incoming_parameters)
+from .tail_of_tail import TailOfTailIncoming
 from .tail_parts import PartsIncomingTail
 from .tails import PrimitiveIncomingTail
 
@@ -32,30 +33,59 @@ def _interpolate(values):
 
 
 def _collocate(rhs, source, start, stop, initial, history, rtol, atol, interpolate_source, first_rate):
+    # A large speculative step can overflow before a Lobatto iterate converges.
+    # Reject only arithmetic failures in this trial. Input and model errors propagate.
+    with np.errstate(over="raise", invalid="raise", divide="raise"):
+        try:
+            return _lobatto_trial(rhs, source, start, stop, initial, history, rtol, atol,
+                                  interpolate_source, first_rate)
+        except FloatingPointError:
+            return None
+
+
+def _lobatto_trial(rhs, source, start, stop, initial, history, rtol, atol, interpolate_source, first_rate):
     width = stop - start
     times = start + width * _NODES
     times[-1] = stop
     stages = initial + (times - start)[:, None] * first_rate
+    rate_panel = getattr(interpolate_source, "with_stage_rates", None)
+    last_rates = np.broadcast_to(first_rate, stages.shape)
     for _ in range(16):
-        panel = SourcePanel(start, stop, interpolate_source(source, stages, width))
+        if not np.isfinite(stages).all():
+            return None
+        coefficients = (interpolate_source(source, stages, width) if rate_panel is None
+                        else rate_panel(source, stages, width, last_rates, history))
+        if not np.isfinite(coefficients).all():
+            return None
+        panel = SourcePanel(start, stop, coefficients)
         rates = np.stack((first_rate, *(
             rhs(time, state, history, panel) for time, state in zip(times[1:], stages[1:])
         )))
+        if not np.isfinite(rates).all():
+            return None
         updated = initial + width * (_LOBATTO @ rates)
         scale = atol + rtol * np.maximum(np.abs(updated), np.abs(stages))
         if np.max(np.abs(updated - stages) / scale) <= 0.03:
             constant, linear, quadratic = _interpolate(rates)
             dense = np.stack((initial, width * constant, width * linear / 2, width * quadratic / 3))
-            source_panel = SourcePanel(start, stop, interpolate_source(source, updated, width))
+            updated_source = (interpolate_source(source, updated, width) if rate_panel is None
+                              else rate_panel(source, updated, width, rates, history))
+            if rate_panel is not None and not interpolate_source.converged(
+                    coefficients, updated_source, rtol, updated, width):
+                stages, last_rates = updated, rates
+                continue
+            if not np.isfinite(updated_source).all():
+                return None
+            source_panel = SourcePanel(start, stop, updated_source)
             return updated[-1], source_panel, dense
-        stages = updated
+        stages, last_rates = updated, rates
     return None
 
 
 def _incoming_record_digest(record):
     """Bind the saved force and waveform prefix parameters, including their quadrature grids."""
     keys = ("physical_incoming", "incoming", "parabolic", "sampled_incoming",
-            "parts_incoming", "primitive_incoming")
+            "parts_incoming", "primitive_incoming", "tail_of_tail_nodes")
     metadata = {key: record[key] for key in keys if key in record}
     metadata["waveform"] = record.get("canonical", {}).get("incoming")
     data = json.dumps(metadata, sort_keys=True, separators=(",", ":"), allow_nan=False)
@@ -91,6 +121,9 @@ class AcceptedHistory:
         incoming = self.history.incoming
         if getattr(incoming, "orbit", None) is not None:
             record["physical_incoming"] = incoming_parameters(incoming.binary, incoming.orbit)
+        if isinstance(incoming, TailOfTailIncoming):
+            record["tail_of_tail_nodes"] = incoming.nodes
+            incoming = incoming.base
         if isinstance(incoming,PrimitiveIncomingTail):
             record["primitive_incoming"] = dict(record["physical_incoming"], nodes=incoming.nodes)
             incoming = incoming.base
@@ -140,17 +173,19 @@ class AcceptedHistory:
         sampled = record.get("sampled_incoming")
         if sum(item is not None for item in (incoming,parabolic,sampled)) > 1:
             raise ValueError("A checkpoint can contain only one incoming model.")
+        types = {"IncomingOrbit": IncomingOrbit, "ParabolicOrbit": ParabolicOrbit}
         if incoming is not None:
             remote = IncomingQuadrupole(*incoming)
         elif parabolic is not None:
             remote = ParabolicQuadrupole(*parabolic)
         elif sampled is not None:
-            remote = SampledIncomingTail(IncomingOrbit(**sampled["orbit"]), Binary(**sampled["binary"]),
-                                         sampled["nodes"])
+            if sampled["type"] not in types:
+                raise ValueError("The checkpoint has an unknown sampled incoming orbit type.")
+            remote = SampledIncomingTail(types[sampled["type"]](**sampled["orbit"]),
+                                         Binary(**sampled["binary"]), sampled["nodes"])
         else:
             remote = None
         if physical is not None:
-            types = {"IncomingOrbit": IncomingOrbit, "ParabolicOrbit": ParabolicOrbit}
             binary = Binary(**physical["binary"])
             if physical["type"] not in types:
                 raise ValueError("The checkpoint has an unknown incoming orbit type.")
@@ -172,13 +207,16 @@ class AcceptedHistory:
                 remote = expected
         if "primitive_incoming" in record or "parts_incoming" in record:
             primitive = record.get("primitive_incoming",record.get("parts_incoming"))
-            types = {"IncomingOrbit":IncomingOrbit,"ParabolicOrbit":ParabolicOrbit}
             orbit = types[primitive["type"]](**primitive["orbit"])
             binary = Binary(**primitive["binary"])
             if physical is None or incoming_identity(binary, orbit) != identity:
                 raise ValueError("The saved force orbit does not match the checkpoint identity.")
             remote = (PartsIncomingTail(remote,orbit,binary) if "parts_incoming" in record
                       else PrimitiveIncomingTail(remote,orbit,binary,primitive["nodes"]))
+        if "tail_of_tail_nodes" in record:
+            if physical is None:
+                raise ValueError("The logarithmic tail-of-tail requires a physical remote orbit.")
+            remote = TailOfTailIncoming(remote, orbit, binary, record["tail_of_tail_nodes"])
         history = PanelHistory(
             record["start"], tuple(record["source_shape"]), identity,
             tuple(SourcePanel(*entry) for entry in record["panels"]),
@@ -313,10 +351,19 @@ def _integrate_steps(rhs, source, checkpoint, stop, rtol, atol, max_step, max_st
     boundaries = [current]
     dense_steps = []
     rejected = 0
+    if not np.isfinite(source(state)).all():
+        raise ValueError("The initial accepted hereditary source must be finite.")
     first_rate = rhs(current, state, history, None)
+    if not np.isfinite(first_rate).all():
+        raise ValueError("The initial accepted hereditary rate must be finite.")
     committed = ()
     for _ in range(max_steps):
         end = min(stop, current + step)
+        if end < stop and stop - end < step / 2:
+            # Reserve two comparable steps to reach a forced output cut.
+            # A floating-point sliver at the end corrupts source derivatives
+            # reconstructed from endpoint differences divided by its width.
+            end = current + (stop - current) / 2
         middle = current + (end - current) / 2
         if not current < middle < end:
             raise RuntimeError("Hereditary integration step underflow.")
@@ -369,4 +416,6 @@ def _integrate_steps(rhs, source, checkpoint, stop, rtol, atol, max_step, max_st
                 np.array(boundaries), np.array(dense_steps), rejected,
             )
         first_rate = rhs(current, state, history, None)
+        if not np.isfinite(first_rate).all():
+            raise ValueError("The accepted hereditary rate must be finite.")
     raise RuntimeError("Hereditary integration exceeded its step limit.")

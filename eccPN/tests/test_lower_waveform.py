@@ -15,7 +15,7 @@ from eccpn.gauge_moments import canonical_source_jets
 from eccpn.hereditary import AcceptedHistory
 from eccpn.history import FiniteOrbitalPast, PanelHistory, SourcePanel, TailInitialData
 from eccpn.leading_modes import newtonian_position_series
-from eccpn.luminosity import angular_momentum_flux, canonical_local_luminosity
+from eccpn.luminosity import angular_momentum_flux, canonical_local_luminosity, mode_angular_momentum_flux
 from eccpn.memory import null_memory_news
 from eccpn.multipoles import additional_local_quadrupole_grade_eight
 from eccpn.projection import project_stf, stf_tensor
@@ -197,6 +197,9 @@ class LowerWaveform(unittest.TestCase):
             self.assertGreater(abs(after[7, 8, 1]), 0)
             self.assertGreater(abs(after[7, 9, 1]), 0)
         torque = angular_momentum_flux(binary, result[2], 7)
+        full_vector = mode_angular_momentum_flux(binary, result[0], result[1], 7)
+        for grade, component in torque.items():
+            np.testing.assert_allclose(component, full_vector[grade], rtol=3e-12, atol=3e-22)
         mode_z = {}
         for (a, ell, m), first in result[0].items():
             for b in range(8 - a):
@@ -215,7 +218,7 @@ class LowerWaveform(unittest.TestCase):
 
     def test_finite_3pn_waveform_power_recovers_independent_scalar(self):
         binary = Binary(0.61, 0.39, G=1.04, c=1.5)
-        early = InitialState((19.0, 0.0, 0.0), (0.05, 0.25, 0.0))
+        early = InitialState((19.0, 0.0, 1.1), (0.05, 0.25, -0.06))
         prefix = evolve(binary, early, None, (-2, 0), Accuracy("newtonian"))
         position, velocity = prefix.state(0)
         dipole = binary.mu * np.cross(early.position, early.velocity)
@@ -232,6 +235,8 @@ class LowerWaveform(unittest.TestCase):
         self.assertEqual(output.fixed_history_amplitude_pn, 3)
         self.assertEqual(output.fixed_history_luminosity_relative_pn, 3)
         np.testing.assert_allclose(output.energy_flux_infinity, output.energy_flux_from_modes, rtol=2e-13)
+        np.testing.assert_allclose(output.native_angular_momentum_flux_from_modes,
+                                   output.angular_momentum_flux_infinity, rtol=2e-13, atol=1e-22)
         self.assertGreater(np.max(abs(output.strain[8, 8])), 0)
 
     def test_full_lower_order_modes_through_public_interface(self):

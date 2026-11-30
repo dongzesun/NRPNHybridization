@@ -1,9 +1,32 @@
 """Standard harmonic source and gauge derivatives for the MPM quadrupole."""
 
+from typing import NamedTuple
+
 import numpy as np
 
 from .generated import gauge_moments as generated
 from .multipoles import _state_quantities, _stf, source_mass_quadrupole
+
+
+class GaugeResponse(NamedTuple):
+    displacement: np.ndarray
+    velocity_shift: np.ndarray
+    acceleration: np.ndarray
+
+
+def _differentiate(terms, radial_power):
+    """Newtonian time derivative of r^b P(U,s,w), with r^(b-1) removed."""
+    result = {}
+    for (i,j,k), coefficient in terms.items():
+        for powers, factor in (
+            ((i,j+1,k), radial_power-i-j),
+            ((i,j-1,k+1), j),
+            ((i+1,j-1,k), -j),
+            ((i+1,j+1,k-1), -2*k),
+        ):
+            if factor:
+                result[powers] = result.get(powers, 0.) + coefficient*factor
+    return result
 
 
 def _rank3(first, second, third):

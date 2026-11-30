@@ -17,11 +17,56 @@ $m=m_1+m_2$ and $r=|\mathbf x|$. This resolves the rapid motion and burst
 of radiation near each closest approach without averaging over an orbit.
 
 The default conservative force goes through 4PN [1]. As waves carry off
-energy and angular momentum, the orbit changes. The code includes this
+energy and angular momentum, the orbit changes. The default model includes this
 radiation reaction through 4.5PN [2] and the recoil from radiated linear
 momentum [3]. Three additional 5PN terms describe the failed tail, orbital
 memory and radiation reaction squared. Their starting expressions come
 from [4]. We transform them to the same coordinates and time as the orbit.
+
+### 3PN orbital phasing
+
+The leading radiation-reaction force enters at 2.5PN. For orbital phasing
+through relative 3PN, select `PhasingAccuracy(LocalReactionChart.matched_sh())`.
+This evolves the conservative motion through 4PN and the dissipative force
+through absolute 5.5PN in standard harmonic coordinates. It includes the
+5PN corrections to the ordinary tail, the three 5PN terms above, and the
+local reaction and quadrupole tail-of-tail at 5.5PN.
+
+The solver evaluates the force from the orbit and its past at each source
+time, including during a close passage. It uses no orbital averaging,
+small-eccentricity expansion or post-adiabatic expansion. On this trajectory,
+`compute_radiation` evaluates the strain and news through relative 3PN on
+the same history.
+
+Here $G=c=m=1$. Two bodies with mass ratio 3 approach on a parabolic
+orbit. The input 32 is the Newtonian pericenter parameter in units of
+$Gm/c^2$. The actual closest approach follows from the evolved trajectory.
+
+```python
+from eccpn import Binary, LocalReactionChart, PhasingAccuracy, evolve
+from eccpn.incoming import ParabolicOrbit
+
+binary = Binary(0.75, 0.25)
+past = ParabolicOrbit(32.0, (1, 0, 0), (0, 1, 0), cutoff=-200_000.0,
+                      asymptotic_order=4)
+accuracy = PhasingAccuracy(LocalReactionChart.matched_sh())
+orbit = evolve(binary, None, past, (past.cutoff, 120.0), accuracy)
+phase = orbit.phasing([0.0, 120.0])
+print(phase.periastron_time[0], phase.periastron_radius[0])
+```
+
+The first pericenter occurs at about $t=3.07\,Gm/c^3$ and
+$r=29.00\,Gm/c^2$. `phase.azimuth` gives the unwrapped orbital angle at
+the requested times, measured from the initial separation. The pericenter
+arrays cover the full integration interval.
+
+For a hyperbolic encounter, pass an `IncomingOrbit` in place of the
+parabolic past. For a finite start, `FinitePhasingPast` takes the earlier
+emitter position and velocity, its formation time, ADM mass correction and
+inherited recoil. Supply its conserved current dipole for radiation.
+In all three cases `orbit.state(t)` returns the physical harmonic position
+and its source-time velocity. The two harmonic lengths and the multipolar
+infrared length share one value. The radiative time scale is independent.
 
 ## Choosing the initial state and past history
 
@@ -88,8 +133,8 @@ spherical harmonic and integrating gives the change between two times [7]
 An incoming orbit already has accumulated memory at the matching time. The
 code adds only terms missing from the published radiative multipoles. This
 strain offset is measured at the observer. The orbital-memory force in [4]
-acts on the bodies. The modes include terms through 3.5PN, with the mass
-quadrupole and total luminosity through 4PN [6].
+acts on the bodies. The default waveform model includes the modes through
+3.5PN and the mass quadrupole and total luminosity through 4PN [6].
 Memory accuracy here counts powers of $1/c$ at a fixed history. Over a long
 inspiral, small errors in the rate can accumulate. A complete 3.5PN
 prediction for that accumulated offset would require the secular
@@ -172,7 +217,12 @@ h22, news22 = wave.h22, wave.news22
 <details>
 <summary>Restarting an orbit or changing the output frame</summary>
 
-To restart at the final time `stop`, use
+For 3PN phasing, save the orbit with `save_3pn_phasing(orbit, path)` and
+restore it with `load_3pn_phasing(path)`. For a finite start, use
+`load_3pn_phasing(path, finite_past=past)` with the original history. Use the restored orbit as the past for the next
+call to `evolve`, starting at its final time and using the same chart.
+
+For the default model, to restart at the final time `stop`, use
 `InitialState(*trajectory.state(stop))` and `trajectory.checkpoint`.
 Save with `trajectory.checkpoint.save(path)`. To restore it, import
 `AcceptedHistory` from `eccpn.hereditary` and call
@@ -207,6 +257,7 @@ under angular refinement for boosts and angle-dependent time shifts.
 | Recoil | The radiated momentum and center-of-mass integral obey $\dot\Pi=\mathcal F_P$ and $\dot\Gamma=\Pi+\mathcal F_G$ from [2], Eqs. (6.1)–(6.4), with fluxes from [3], Eqs. (2.10a,b), (5.17). In [2], Eq. (6.10), the 4.5PN force uses $\Pi_{\rm lead}+\Pi_{\rm next}+\mathcal F_G$. The extra coupling in [3], Eq. (5.32b), uses only $\Pi_{\rm lead}$ and can be enhanced on bound orbits. [Recoil](src/eccpn/recoil.py) |
 | Body positions and conserved quantities | The positions use [1], Eqs. (B4)–(B6), and [2], Eqs. (6.2)–(6.4). The waves use the conserved mass and angular momentum of [1], Sec. III, and [5], Sec. II. For a flyby we calculate these at infinity from the input speed and impact parameter. A finite history supplies its own coefficients. The native output reports the enhanced recoil correction to the quadrupole separately. Pointwise balance checks use the Schott terms in [1], Eqs. (6.6)–(6.11), and [2], Eqs. (6.13)–(6.15). [Worldlines](src/eccpn/worldlines.py) · [Recoil in the quadrupole](src/eccpn/recoil_radiation.py) |
 | Three 5PN forces | We start from `aFT`, `aM` and `aRR2` in the supplement to [4]. We derive the change of position and clock to standard harmonic coordinates, including its action on the lower-order force. Evolving the 2.5PN force also changes the trajectory at second order. The analytic checks use the static-spin metric, the quadrupole-squared metric and the independent scattering results below. [Harmonic coefficients](src/eccpn/generated/radiative_reaction_5pn.py) · [Henry & Larrouturou, Eqs. (3.9)–(3.12)](https://arxiv.org/abs/2307.05860v3) · [Blanchet, Eq. (4.13) and Table 2](https://arxiv.org/abs/gr-qc/9710037v1) · [Porto & Riva, supplement](https://arxiv.org/abs/2604.09545v3) · [Brunello, Sec. V](https://arxiv.org/abs/2610.42057v1) |
+| 3PN orbital phasing | The ordinary 5PN tail includes the 1PN correction to the mass quadrupole and the leading mass octupole and current quadrupole. At 5.5PN the solver combines the local reaction and recoil with the retarded quadrupole tail-of-tail in the same harmonic coordinates. [Ordinary tail](src/eccpn/ordinary_tail_completion.py) · [Local force and coordinate choice](src/eccpn/local_reaction_chart.py) · [Tail-of-tail](src/eccpn/tail_of_tail.py) |
 | Incoming history and matching | We expand the harmonic force [1,2] on the incoming branch. The hyperbolic expansion uses inverse time and logarithms. The parabolic expansion starts from the Newtonian parabolic orbit. Earlier momentum flux and memory supply the integration constants at the join. To match a specified state, the shooting routine varies incoming data and evolves forward. The expansion, matching and quadrature are calculations in this code. [Incoming trajectories](src/eccpn/incoming.py) · [Incoming radiation](src/eccpn/incoming_waveform.py) |
 
 ### The mass and current moments

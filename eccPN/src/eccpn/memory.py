@@ -277,3 +277,174 @@ def retained_memory_excess(raw_strain, raw_news, *, quadrupole_maximum_grade=8, 
          if key[0] > (quadrupole_maximum_grade if key[1] == 2 else other_maximum_grade)}
         for source in (raw_strain, raw_news)
     )
+
+
+@dataclass(frozen=True)
+class MemorySeed:
+    """Absolute electric-parity memory at one native, radiative time cut.
+
+    modes maps (twice accumulated PN order, ell, m) to R(h_plus-i h_cross)
+    normalized in the production native frame. Supply both signed m. Sector
+    specifies the DC, periastron-precession or orbital-frequency primitive.
+    reference describes the physical boundary, its integration constant and
+    any physical differences from the evolution history. If a sector shares a
+    harmonic with others, reference_values gives its independently projected
+    value in the represented numerical history at this cut, in the same
+    convention and units. whole_mode declares that the supplied value accounts
+    for all memory at that grade and mode. A finite origin has zero represented
+    strain increment in all sectors.
+    """
+    cut: float
+    modes: dict
+    sector: str
+    convention: str
+    source: str
+    reference: str
+    eccentricity_order: int | None = None
+    reference_values: dict | None = None
+    whole_mode: bool = False
+
+    def __post_init__(self):
+        if self.sector not in ("dc","slow","fast") or self.convention not in ("raw","mpm"):
+            raise ValueError("Specify dc/slow/fast memory in raw or mpm convention.")
+        if not np.isfinite(self.cut) or not self.source or not self.reference:
+            raise ValueError("A seed requires a finite cut, equation source and physical boundary convention.")
+        if self.eccentricity_order is not None and (not isinstance(self.eccentricity_order,int) or self.eccentricity_order<0):
+            raise ValueError("Specify the published eccentricity power or None for all-e/circular.")
+        values = dict(self.modes)
+        if not values:
+            raise ValueError("The analytic memory seed contains no modes.")
+        ref = None if self.reference_values is None else dict(self.reference_values)
+        if ref is not None and (ref.keys()!=values.keys() or self.whole_mode):
+            raise ValueError("Use the same grade/modes for the projected reference or request whole_mode.")
+        promotion = self.promotion
+        # A product of grades p and q has ranks <=p+2 and <=q+2. Its
+        # electric part thus has ell <= p+q+4 = fixed_history_grade-1.
+        for data in (values,ref):
+            if data is None:
+                continue
+            for (k,ell,m), value in data.items():
+                if (not all(isinstance(i,(int,np.integer)) for i in (k,ell,m)) or k<0 or not 5<=k+promotion<=12
+                        or not 2<=ell<=k+promotion-1 or abs(m)>ell or not np.isfinite(value)
+                        or (self.sector=="dc" and m!=0)):
+                    raise ValueError("Unsupported memory grade, angular mode, or non-finite coefficient.")
+                opposite = data.get((k,ell,-m))
+                if opposite is None or not np.isclose(opposite,(-1)**int(m)*np.conj(value),rtol=2e-12,atol=0.):
+                    raise ValueError("Signed memory modes must represent an electric-parity STF field.")
+        object.__setattr__(self,"modes",values)
+        object.__setattr__(self,"reference_values",ref)
+
+    @property
+    def promotion(self):
+        return {"dc":5,"slow":2,"fast":0}[self.sector]
+
+
+def _absolute_memory_at_cut(trajectory,cut,keys,convention,retained):
+    """Numerical history's raw or formal memory contributions at a native cut."""
+    from .waveform_history import _memory_value
+    from .radiative_quadrupole import _nested_memory
+
+    binary, history = trajectory.binary,trajectory._canonical_history
+    orbital = history.moments["orbital"][0]
+    if cut < orbital.start or cut > orbital.end:
+        raise ValueError("The seed cut is outside the canonical source history.")
+    finite_origin = cut==orbital.start and history.incoming is None
+    if finite_origin:
+        return dict.fromkeys(keys,0j)
+    if cut==orbital.start:
+        # Some derivative kernels (even when only requesting the strain) are
+        # singular at the finite/incoming seam. Enforce their covered domain.
+        raise ValueError("Place the analytic seed strictly after the incoming join.")
+    fixed = int(2*trajectory.accuracy.waveform_pn)
+    raw_extra = retained.value(cut)[0] if retained is not None else {}
+    canonical = history.covered_moments()
+    cache, graded = {}, {}
+    wanted = set((grade,ell) for grade,ell,m in keys)
+    budget = history.maximum_absolute_grade
+    boundary = {}
+    if convention=="raw" and any(g==7 and g<=budget for g,ell in wanted):
+        def local(t):
+            jets = {name:{0:canonical[name][0].value(t)} for name in ("M2","M4")}
+            return memory_boundary(binary,jets)[0]
+        boundary = local(cut)
+        if history.incoming is None:
+            first = local(orbital.start)
+            boundary = {k:v-first[k] for k,v in boundary.items()}
+    for grade,ell in wanted:
+        if grade > (fixed if ell==2 else budget):
+            continue
+        if (grade,ell)==(8,2):
+            lead, mass = history.quadrupole_for_cubic_terms,history.mass_grades[0]
+            scale = trajectory.accuracy.radiative_scale
+            nested = _nested_memory(lead,cut,2*history.infrared_scale/binary.c,1e-9,1e-18)[0]
+            strain = 8*binary.G**2*mass/(7*binary.c**8)*nested
+            if convention=="raw":
+                # Convert the actual represented MPM primitive at this same cut.
+                # Re-integrating the raw overlap by parts assumes that all supplied
+                # jets are derivatives of a single represented trajectory.
+                strain = strain + quadrupole_tail_memory_boundary(
+                    binary,lead,cut,mass,history.infrared_scale,scale)[0]
+        else:
+            relative = grade-(ell-2)
+            formal = _memory_value(binary,f"u{ell}",canonical,cut,relative,cache)
+            if relative not in formal:
+                continue
+            strain = formal[relative]
+        for (_,m), value in project_stf(binary,ell,strain).items():
+            k = (grade,ell,m)
+            graded[k] = value+boundary.get(k,0.)
+    return {key:graded.get(key,raw_extra.get(key,0j)) for key in keys}
+
+
+def memory_seed_offsets(trajectory, seeds, retained):
+    """Resolve replacement of the selected graded contributions once at the cut."""
+    from .projection import mass_stf_from_modes
+
+    if isinstance(seeds,MemorySeed):
+        seeds = (seeds,)
+    seeds = tuple(seeds)
+    if not seeds or not all(isinstance(item,MemorySeed) for item in seeds):
+        raise ValueError("Supply MemorySeed or a collection of seeds.")
+    history = trajectory._canonical_history
+    if history is None:
+        raise ValueError("Analytic seeds require a canonical waveform history.")
+    origin = history.moments["orbital"][0].start
+    budget = history.maximum_absolute_grade
+    fixed = int(2*trajectory.accuracy.waveform_pn)
+    cut = seeds[0].cut
+    if not origin<=cut<=history.moments["orbital"][0].end or any(seed.cut!=cut for seed in seeds):
+        raise ValueError("All seeds must share a covered physical reference cut.")
+    used, whole, offsets = set(),set(),{}
+    for seed in seeds:
+        converted = {(k+seed.promotion,ell,m):h for (k,ell,m),h in seed.modes.items()}
+        if any((seed.sector, key) in used or key in whole or
+               (seed.whole_mode and any(k==key for _,k in used)) for key in converted):
+            raise ValueError("The same graded memory component would be inherited twice.")
+        for grade,ell,m in converted:
+            excess = grade>(fixed if ell==2 else budget)
+            if excess and retained is None:
+                raise ValueError("The seed needs retained news memory beyond the selected formal inventory.")
+            if excess and seed.convention=="mpm":
+                raise ValueError("Only the raw-news convention is available above the formal memory budget.")
+            if not excess and ell>6:
+                raise ValueError("This harmonic exceeds the selected formal MPM mass-moment inventory.")
+        if seed.reference_values is not None:
+            original = {(k+seed.promotion,l,m):v for (k,l,m),v in seed.reference_values.items()}
+        elif seed.whole_mode or (cut==origin and history.incoming is None):
+            original = _absolute_memory_at_cut(trajectory,cut,converted,seed.convention,retained)
+        else:
+            raise ValueError("A shared harmonic needs the projected reference sector or a whole-mode declaration.")
+        for key, value in converted.items():
+            offsets[key] = offsets.get(key,0.) + value-original[key]
+            used.add((seed.sector,key))
+        if seed.whole_mode:
+            whole.update(converted)
+    formal, extra = {},{}
+    for key,value in offsets.items():
+        grade,ell,m = key
+        if grade>(fixed if ell==2 else budget):
+            extra[key]=value
+        else:
+            formal.setdefault((grade,ell),{})[m]=value
+    tensors = {(g,l):mass_stf_from_modes(trajectory.binary,l,ms) for (g,l),ms in formal.items()}
+    return cut, tensors, extra

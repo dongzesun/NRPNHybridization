@@ -10,7 +10,10 @@ import numpy as np
 from scipy.integrate import IntegrationWarning, quad
 from mpmath import mp
 
-from eccpn import Accuracy, Binary, InitialState, compute_radiation, evolve
+from eccpn import (
+    Accuracy, Binary, InitialState, LocalReactionChart, PhasingAccuracy,
+    compute_radiation, evolve, load_3pn_phasing, save_3pn_phasing,
+)
 from eccpn.asymptotic_waveform import AsymptoticQuadrupole
 from eccpn.hereditary import AcceptedHistory
 from eccpn.incoming import IncomingOrbit, IncomingQuadrupole, ParabolicOrbit, _newtonian_hyperbolic, match_incoming_state, remote_log_moment
@@ -18,6 +21,29 @@ from eccpn.tails import quadrupole_tail_sources
 
 
 class IncomingHistory(unittest.TestCase):
+    def test_matched_phasing_continues_the_physical_incoming_history(self):
+        binary = Binary(0.75, 0.25)
+        past = ParabolicOrbit(32., (1., 0., 0.), (0., 1., 0.), -4000.,
+                              asymptotic_order=4)
+        settings = PhasingAccuracy(LocalReactionChart.matched_sh(), max_step=2.)
+        start = past.cutoff
+        orbit = evolve(binary, None, past, (start, start + 2.), settings)
+        np.testing.assert_allclose(orbit.state(start), past.state_at(binary, start),
+                                   rtol=3e-14, atol=1e-15)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "orbit.npz"
+            save_3pn_phasing(orbit, path)
+            restored = load_3pn_phasing(path)
+        times = [start + 2., start + 3., start + 4.]
+        interval = (times[0], times[-1])
+        resumed = evolve(binary, None, restored, interval, settings)
+        reference = evolve(binary, None, orbit, interval, settings)
+        np.testing.assert_array_equal(resumed.state(times), reference.state(times))
+        phase = resumed.phasing(times)
+        x, v = resumed.state(times)
+        np.testing.assert_allclose(phase.radial_velocity, np.sum(x * v, axis=1) / phase.radius)
+        self.assertTrue(np.all(np.diff(phase.azimuth) > 0.))
+
     def test_exact_newtonian_remainder_and_sampled_force_checkpoint(self):
         weak = Binary(0.62,0.38,c=1e6)
         incoming = IncomingOrbit((0.02,0.23,0.08),(29.,4.,-2.),-6000.,asymptotic_order=3)
@@ -125,6 +151,8 @@ class IncomingHistory(unittest.TestCase):
         cut = -1558.
         baseline = compute_radiation(path, cut)
         fine = compute_radiation(refined, cut)
+        np.testing.assert_allclose(baseline.native_angular_momentum_flux_from_modes,
+                                   baseline.angular_momentum_flux_infinity, rtol=3e-12, atol=1e-23)
         self.assertEqual(baseline.incoming_asymptotic_order, 2)
         self.assertEqual(baseline.incoming_quadrature_nodes, 24)
         self.assertEqual(fine.incoming_quadrature_nodes, 48)

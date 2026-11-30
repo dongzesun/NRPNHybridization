@@ -5,6 +5,24 @@ import numpy as np
 from .generated import sh_local as coefficients
 
 
+def harmonic_2pm_5p5pn(binary, position, velocity):
+    """Complete G² slice of the absolute 5.5PN SH relative acceleration."""
+    from .generated import harmonic_2pm_rr
+
+    position, velocity = np.asarray(position), np.asarray(velocity)
+    if position.shape != velocity.shape or position.shape[-1:] != (3,):
+        raise ValueError("Matching Cartesian positions and velocities are required.")
+    radius = np.linalg.norm(position, axis=-1, keepdims=True)
+    if not ((np.isfinite(radius) & (radius > 0)).all() and np.isfinite(velocity).all()):
+        raise ValueError("Provide a finite state with a positive separation.")
+    n = position/radius
+    s = np.sum(n*velocity, axis=-1, keepdims=True)
+    w = np.sum(velocity**2, axis=-1, keepdims=True)
+    factor = binary.nu*(binary.G*binary.mass/radius)**2/(radius*binary.c**11)
+    return factor*(harmonic_2pm_rr.normal(s,w,binary.nu)*n
+                   + harmonic_2pm_rr.along_velocity(s,w,binary.nu)*velocity)
+
+
 def higher_local_acceleration(binary, position, velocity, harmonic_scales):
     """Return separate 1–4PN conservative and 3.5/4.5PN matter accelerations."""
     radius = np.linalg.norm(position, axis=-1, keepdims=True)

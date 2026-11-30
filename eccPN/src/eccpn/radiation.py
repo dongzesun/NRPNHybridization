@@ -7,6 +7,7 @@ import numpy as np
 from .conventions import Accuracy, SH_MODELS
 from .dynamics import acceleration
 from .frame import BondiFrame, retime_and_project
+from .projection import project_stf
 from .local_force import higher_local_acceleration
 from .lower_waveform import waveform_15
 from .luminosity import canonical_local_luminosity, mode_luminosity, nonlinear_luminosity
@@ -43,6 +44,8 @@ def _quadrupole_jets(trajectory, times, position, velocity):
         nonlinear = trajectory.nonlinear_5pn_terms(times)
         if nonlinear:
             reaction += sum(nonlinear.values())
+        if trajectory.accuracy.include_5p5pn_2pm or trajectory.accuracy.tail_of_tail_log_scale is not None:
+            reaction += sum(trajectory.partial_5p5pn_terms(times).values())
     if trajectory.history is not None:
         states = np.concatenate((position, velocity), axis=-1).reshape(-1, 6)
         tail_acceleration = np.stack([
@@ -105,6 +108,9 @@ class Radiation:
     incoming_quadrature_nodes: int | None = None
     native_recoil_quadrupole: dict | None = None
     radiative_tail_split_time: float | None = None
+    memory_initial_data: tuple = ()
+    native_angular_momentum_flux_from_modes: np.ndarray | None = None
+    source_chart: object = None
 
     @property
     def native_retarded_times(self):
@@ -134,7 +140,9 @@ def _radiation_trajectory(trajectory, request):
     saved = trajectory.accuracy
     request = _resolve_full_accuracy(trajectory.binary, request, trajectory)
     fixed = ("dynamics", "harmonic_scales", "causal_tail_interpolation", "causal_tail_split_time",
-             "selected_nonlinear_5pn_sectors")
+             "selected_nonlinear_5pn_sectors", "include_5p5pn_2pm", "tail_of_tail_log_scale")
+    if saved.tail_of_tail_log_scale is not None:
+        fixed += ("tail_of_tail_nodes",)
     incompatible = [name for name in fixed if getattr(request, name) != getattr(saved, name)]
     if incompatible:
         raise ValueError("Radiation cannot change evolved trajectory fields: " + ", ".join(incompatible))
@@ -177,7 +185,7 @@ def _radiation_trajectory(trajectory, request):
     return replace(trajectory, accuracy=request, _canonical_history=history)
 
 
-def compute_radiation(trajectory, output_times, frame="native", accuracy=None, *, executor=None):
+def compute_radiation(trajectory, output_times, frame="native", accuracy=None, *, executor=None, memory_seed=None):
     """Return H = R h and news on the requested cuts, plus native total power.
 
     An optional caller-owned concurrent.futures.Executor processes independent
@@ -185,7 +193,17 @@ def compute_radiation(trajectory, output_times, frame="native", accuracy=None, *
     """
     if not isinstance(frame, BondiFrame) and frame != "native":
         raise NotImplementedError("Select frame='native' or supply a BondiFrame.")
-    trajectory = _radiation_trajectory(trajectory, accuracy)
+    from .ordinary_single_field import OneFieldTrajectory
+    chart=getattr(trajectory,"local_chart",None)
+    if isinstance(trajectory,OneFieldTrajectory) and chart is not None:
+        from .phasing_waveform import waveform_view
+        requested_times=np.asarray(output_times,dtype=float)
+        if not requested_times.size:
+            raise ValueError("Select at least one radiation cut.")
+        stop=float(requested_times.max()) if frame=="native" else None
+        trajectory=waveform_view(trajectory,accuracy,executor,stop=stop,samples=requested_times)
+    else:
+        trajectory = _radiation_trajectory(trajectory, accuracy)
     times = np.array(output_times,dtype=float,copy=True)
     if times.size==0 or not (np.isfinite(times)&(times>=trajectory.time_span[0])
                              &(times<=trajectory.time_span[1])).all():
@@ -194,7 +212,14 @@ def compute_radiation(trajectory, output_times, frame="native", accuracy=None, *
     if trajectory.accuracy.radiative_tail_split_time is not None:
         from .consistent_tail import RadiativeLogHistory
 
-        split = RadiativeLogHistory(trajectory._canonical_history,trajectory.accuracy.radiative_tail_split_time)
+        if chart is None:
+            split = RadiativeLogHistory(trajectory._canonical_history,trajectory.accuracy.radiative_tail_split_time)
+        else:
+            from .causal_wave_primitive import CausalWaveLogHistory
+            split=CausalWaveLogHistory(trajectory._canonical_history,trajectory.accuracy.radiative_tail_split_time,
+                                     2*trajectory._canonical_history.infrared_scale/trajectory.binary.c,
+                                     finite_join=(trajectory.time_span[0] if trajectory._canonical_history.incoming is None else None),
+                                     source_derivatives=getattr(trajectory,"source_derivatives",2))
     memory = None
     if trajectory.accuracy.retain_memory_excess:
         from .waveform_history import build_retained_memory
@@ -206,12 +231,24 @@ def compute_radiation(trajectory, output_times, frame="native", accuracy=None, *
             quadrupole_maximum_grade=int(2*trajectory.accuracy.waveform_pn),
             log_history=split,max_time=float(times.max()) if frame=="native" else None,executor=executor,
         )
+    # An inherited constant changes the strain and every same-order strain-dependent
+    # observable. Native news and the causal trajectory carry no seed contribution.
+    seeds, offsets = (), None
+    if memory_seed is not None:
+        from .memory import MemorySeed, memory_seed_offsets
+        seeds = (memory_seed,) if isinstance(memory_seed,MemorySeed) else tuple(memory_seed)
+        offsets = memory_seed_offsets(trajectory,seeds,memory)
+
     # Both native cuts and BMS-resampled cuts share the same ordered past.
     prefix_cache = {}
-    native = _native_radiation(trajectory,times,memory,prefix_cache,split,executor)
+    native = _native_radiation(trajectory,times,memory,prefix_cache,split,executor,offsets)
+    if chart is not None:
+        native=replace(native,source_chart=chart)
+    if seeds:
+        native = replace(native,memory_initial_data=seeds)
     if isinstance(frame, BondiFrame):
         def sample_native(sample_times):
-            result = _native_radiation(trajectory,sample_times,memory,prefix_cache,split,executor)
+            result = _native_radiation(trajectory,sample_times,memory,prefix_cache,split,executor,offsets)
             return result.strain, result.news
 
         strain, news = retime_and_project(frame, times, trajectory.binary.c, sample_native,
@@ -223,12 +260,14 @@ def compute_radiation(trajectory, output_times, frame="native", accuracy=None, *
     return native
 
 
-def _native_radiation(trajectory,times,memory=None,prefix_cache=None,split=None,executor=None):
+def _native_radiation(trajectory,times,memory=None,prefix_cache=None,split=None,executor=None,offsets=None):
+    if offsets is not None and np.any(np.asarray(times)<offsets[0]):
+        raise ValueError("Seeded radiation requires native cuts at or after the memory reference.")
     position, velocity = trajectory.state(times)
     if prefix_cache is None:
         prefix_cache = {}
     if trajectory.accuracy.canonical_grade is not None:
-        return _native_canonical(trajectory,times,position,velocity,memory,prefix_cache,split,executor)
+        return _native_canonical(trajectory,times,position,velocity,memory,prefix_cache,split,executor,offsets)
     quadrupole, leading_news, derivative = _quadrupole_jets(trajectory, times, position, velocity)
     binary = trajectory.binary
     # Use the formally leading news in the leading flux contractions.
@@ -292,13 +331,13 @@ def _portable_prefixes(binary, accuracy, history, times, prefix_cache, split, ex
 
 
 def _canonical_cut_chunk(context, cuts):
-    from .luminosity import _flux_grade_eight, angular_momentum_flux
+    from .luminosity import _flux_grade_eight, angular_momentum_flux, mode_angular_momentum_flux
     from .multipoles import additional_local_quadrupole_grade_eight
     from .recoil_radiation import recoil_quadrupole_terms
     from .tail_derivative import fourfold_tail_jet
     from .waveform_history import finite_radiation_available, finite_radiation_grade_eight
 
-    binary, accuracy, history, force_history, split, (formal, nested, products) = context
+    binary, accuracy, history, force_history, split, (formal, nested, products), seed_tensors = context
     maximum_grade = accuracy.canonical_grade
     upgraded = accuracy.waveform_pn == 4.0
     flux_grade = 8 if upgraded else maximum_grade
@@ -338,6 +377,13 @@ def _canonical_cut_chunk(context, cuts):
                 binary,history,time,x,v,radiative_scale,log_history=logs,prefix_cache=prefix_cache,
             )
             power = _canonical_power_through_seven(binary, history, x, v, tensors, canonical, maximum_grade)
+        for (absolute_grade,ell), shift in seed_tensors.items():
+            relative = absolute_grade-(ell-2)
+            field = tensors["mass",ell][0]
+            field[relative] = field.get(relative,0.) + shift
+            for (_,m),value in project_stf(binary,ell,shift).items():
+                key = (absolute_grade,ell,m)
+                strain[key] = strain.get(key,0.)+value
         sky_power = sum(mode_luminosity(binary, news, flux_grade).values())
         quad, quad_news = tensors["mass", 2]
         torque = sum(angular_momentum_flux(binary, tensors, flux_grade).values())
@@ -348,12 +394,13 @@ def _canonical_cut_chunk(context, cuts):
                 summed[ell, m] = summed.get((ell, m), 0) + value
             modes.append(summed)
         recoil = recoil_quadrupole_terms(binary, x, v, momentum, displacement)
-        samples.append((*modes, sum(quad.values()), sum(quad_news.values()), power, sky_power, torque, parts, recoil))
+        sky_torque = sum(mode_angular_momentum_flux(binary, strain, news, flux_grade).values())
+        samples.append((*modes, sum(quad.values()), sum(quad_news.values()), power, sky_power, torque, parts, recoil, sky_torque))
 
     return samples
 
 
-def _native_canonical(trajectory,times,position,velocity,memory,prefix_cache,split,executor):
+def _native_canonical(trajectory,times,position,velocity,memory,prefix_cache,split,executor,offsets=None):
     from .parallel import ordered_chunks
 
     binary = trajectory.binary
@@ -366,7 +413,7 @@ def _native_canonical(trajectory,times,position,velocity,memory,prefix_cache,spl
     cuts = list(zip(times.flat, *(value.reshape(-1, 3) for value in (position, velocity, leading_recoil, center))))
     prefixes = _portable_prefixes(binary, accuracy, history, times.ravel(), prefix_cache, split, executor)
     force_history = trajectory.history if accuracy.causal_tail_split_time is not None and upgraded else None
-    context = (binary, accuracy, history, force_history, split, prefixes)
+    context = (binary, accuracy, history, force_history, split, prefixes, {} if offsets is None else offsets[1])
     samples = [cut for chunk in ordered_chunks(executor, context, _canonical_cut_chunk, cuts) for cut in chunk]
     channels = ({}, {})
     for index, channel in enumerate(channels):
@@ -384,6 +431,9 @@ def _native_canonical(trajectory,times,position,velocity,memory,prefix_cache,spl
              for key in increments[0][index]}
             for index in range(2)
         )
+        if offsets is not None:
+            for key,shift in offsets[2].items():
+                retained[0][key] = retained[0].get(key,np.zeros(times.shape,complex)) + shift
         for channel, graded in zip(channels, retained):
             for (_, ell, m), value in graded.items():
                 channel[ell, m] = channel.get((ell, m), 0) + value
@@ -409,6 +459,7 @@ def _native_canonical(trajectory,times,position,velocity,memory,prefix_cache,spl
         incoming_asymptotic_order=None if history.incoming is None else history.incoming.orbit.asymptotic_order,
         incoming_quadrature_nodes=None if history.incoming is None else history.incoming.order,
         native_recoil_quadrupole=native_recoil,
+        native_angular_momentum_flux_from_modes=np.stack([cut[9] for cut in samples]).reshape(times.shape+(3,)),
         radiative_tail_split_time=None if split is None else split.lag,
     )
 

@@ -4,7 +4,7 @@ import numpy as np
 
 from .generated import center_of_mass
 from .multipoles import _state_quantities
-from .recoil import center_flux_rate, recoil_fluxes
+from .recoil import center_flux_1pn, center_flux_rate, recoil_fluxes
 
 
 def local_common_shift(binary, position, velocity, harmonic_scales, maximum_grade=9):
@@ -35,6 +35,40 @@ def body_states(trajectory, times):
     return harmonic_body_states(
         trajectory.binary, position, velocity, *trajectory.recoil(times), trajectory.accuracy.harmonic_scales,
     )
+
+
+def sh_cm_history_rates(binary, position, velocity, pi_7, pi_9):
+    """Return d(Pi, Gamma)/dt at each physical grade in the BF boost convention."""
+    fp7, fp9, fg7 = recoil_fluxes(binary, np.asarray(position), np.asarray(velocity))
+    fg9 = center_flux_1pn(binary, position, velocity)
+    return {7: (fp7, pi_7 + fg7), 9: (fp9, pi_9 + fg9)}
+
+
+def sh_cm_radiation_worldline(binary, position, velocity, pi_7, pi_9, gamma_7, gamma_9):
+    """Radiative common position and velocity from graded momentum and CM histories.
+
+    Grade nine of the common velocity enters the relative 5.5PN acceleration
+    through the 1PN equations of motion. Both histories use the same source
+    coordinate time and carry their individual physical powers of 1/c.
+    """
+    x, v = np.asarray(position), np.asarray(velocity)
+    gamma_7, gamma_9 = np.asarray(gamma_7), np.asarray(gamma_9)
+    rates = sh_cm_history_rates(binary, x, v, pi_7, pi_9)
+    fp7, q7 = rates[7]
+    q9 = rates[9][1]
+    gm = binary.G*binary.mass
+    r = np.linalg.norm(x, axis=-1, keepdims=True)
+    a = -gm*x/r**3
+    e = np.sum(v*v, axis=-1, keepdims=True)/2 - gm/r
+    q7_dot = fp7 + center_flux_rate(binary, x, v)
+    vq = np.sum(v*q7, axis=-1, keepdims=True)
+    vq_dot = np.sum(a*q7 + v*q7_dot, axis=-1, keepdims=True)
+    factor = binary.nu/(binary.mass*binary.c**2)
+    return {
+        7: (-gamma_7/binary.mass, -q7/binary.mass),
+        9: (-gamma_9/binary.mass + factor*(e*gamma_7 + vq*x),
+            -q9/binary.mass + factor*(e*q7 + vq_dot*x + vq*v)),
+    }
 
 
 def harmonic_body_states(binary, position, velocity, pi_leading, pi_next, gamma, harmonic_scales):

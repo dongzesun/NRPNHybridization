@@ -35,7 +35,19 @@ def _normalize_orbit(orbit, vector_names):
 
 
 def incoming_identity(binary, orbit):
-    payload = json.dumps(incoming_parameters(binary, orbit), sort_keys=True,
+    record = incoming_parameters(binary, orbit)
+    if isinstance(orbit, ParabolicOrbit):
+        # Keep every input in the checkpoint. Its physical identity depends only
+        # on scales present in this expansion, including for older checkpoints.
+        if orbit.asymptotic_order < 4:
+            record["orbit"].pop("second_harmonic_scale")
+        if orbit.asymptotic_order < 3:
+            record["orbit"].pop("harmonic_scale")
+    if isinstance(orbit, IncomingOrbit) and orbit.harmonic_scale==orbit.second_harmonic_scale==1.:
+        # These receiver lengths were implicit in earlier hyperbolic checkpoints.
+        record["orbit"].pop("harmonic_scale")
+        record["orbit"].pop("second_harmonic_scale")
+    payload = json.dumps(record, sort_keys=True,
                          separators=(",", ":"), allow_nan=False).encode("ascii")
     return "eccpn.incoming.v1:" + sha256(payload).hexdigest()
 
@@ -361,9 +373,13 @@ class IncomingOrbit:
     log_reference: float = 1.0
     time_origin: float = 0.0
     asymptotic_order: int = 2
+    harmonic_scale: float = 1.0
+    second_harmonic_scale: float = 1.0
 
     def __post_init__(self):
         _normalize_orbit(self, ('velocity', 'impact'))
+        if not all(np.isfinite(x) and x>0 for x in (self.harmonic_scale,self.second_harmonic_scale)):
+            raise ValueError('Both harmonic lengths must be positive and finite.')
 
     def state_at(self, binary, time, *, include_acceleration=False):
         """Evaluate the chosen SH asymptote in its finite-to-remote domain."""
@@ -397,7 +413,7 @@ class IncomingOrbit:
         return IncomingQuadrupole(self.cutoff, self.time_origin, leading.tensor, extra,
                                   self.log_reference, self, binary)
 
-    def prepare(self, binary):
+    def prepare(self, binary, *, center_through_1pn=False):
         """Construct the leading physical inner and outer matching data."""
         from .conventions import InitialState
         from .history import PanelHistory, TailInitialData
@@ -432,8 +448,9 @@ class IncomingOrbit:
         recoil = leading_flux / (3 * duration**3)
         next_recoil = next_flux / (3 * duration**3)
         center = center_flux / duration + (leading_flux + next_flux) / (6 * duration**2)
-        if isinstance(remote,SampledIncomingTail):
-            recoil,next_recoil,center = remote.recoil()
+        if center_through_1pn or isinstance(remote,SampledIncomingTail):
+            sampled = remote if isinstance(remote,SampledIncomingTail) else SampledIncomingTail(self,binary)
+            recoil,next_recoil,center = sampled.recoil(center_through_1pn=center_through_1pn)
         return InitialState(tuple(position), tuple(evolved_velocity)), TailInitialData(
             history, tuple(recoil), tuple(next_recoil), tuple(center),
             asymptotic_join_residual=residual, incoming_orbit=self,
@@ -444,7 +461,7 @@ class IncomingOrbit:
 class SampledIncomingTail:
     """Causal far-past force and recoil quadrature on the improved phase expansion."""
 
-    orbit: IncomingOrbit
+    orbit: "IncomingOrbit | ParabolicOrbit"
     binary: object
     nodes: int = 48
 
@@ -472,11 +489,13 @@ class SampledIncomingTail:
         times,weights,_,tensors = self.samples
         return np.tensordot(weights*np.log((time-times)/scale)**power,tensors,axes=1)
 
-    def recoil(self):
-        from .recoil import recoil_fluxes
+    def recoil(self, *, center_through_1pn=False):
+        from .recoil import center_flux_1pn, recoil_fluxes
 
         times,weights,values,_ = self.samples
         leading,next_order,center = recoil_fluxes(self.binary,values[:,:3],values[:,3:])
+        if center_through_1pn:
+            center=center+center_flux_1pn(self.binary,values[:,:3],values[:,3:])
         return (weights @ leading, weights @ next_order,
                 weights @ (center+(self.cutoff-times)[:,None]*(leading+next_order)))
 
@@ -518,7 +537,13 @@ class ParabolicQuadrupole:
 
 @dataclass(frozen=True)
 class ParabolicOrbit:
-    """Leading Newtonian incoming parabolic data, independent of hyperbolic speed."""
+    """Zero-energy SH incoming data at fixed angular momentum and time origin.
+
+    Order 3 adds the Cartesian asymptotic solution through (Gm/Rc²)^(7/2)
+    to the exact Newtonian parabola, with R³=9 Gm (t0-t)²/2. harmonic_scale
+    is the effective length in the 3PN SH logarithm. Order 4 extends this to
+    degree nine, including the causal 4PN tail and the second SH scale.
+    """
 
     pericenter_distance: float
     pericenter_direction: tuple[float, float, float]
@@ -526,9 +551,13 @@ class ParabolicOrbit:
     cutoff: float
     time_origin: float = 0.0
     asymptotic_order: int = 1
+    harmonic_scale: float = 1.0
+    second_harmonic_scale: float = 1.0
 
     def __post_init__(self):
         _normalize_orbit(self, ('pericenter_direction', 'transverse_direction'))
+        if any(not np.isfinite(scale) or scale <= 0 for scale in (self.harmonic_scale, self.second_harmonic_scale)):
+            raise ValueError("Both SH harmonic scales must be positive finite lengths.")
 
     def conserved_charges(self, binary):
         """Use pericenter_distance to parameterize the zero-energy incoming angular momentum."""
@@ -541,7 +570,7 @@ class ParabolicOrbit:
         radius, duration = self.pericenter_distance, self.time_origin-time
         peri, tangent = np.asarray((self.pericenter_direction, self.transverse_direction), dtype=float)
         if (not np.isfinite([time, radius, duration]).all() or time > self.cutoff or min(radius, duration) <= 0
-                or self.asymptotic_order not in (1, 2) or not np.allclose(
+                or self.asymptotic_order not in (1, 2, 3, 4) or not np.allclose(
                     [peri @ peri, tangent @ tangent, peri @ tangent], [1., 1., 0.], atol=2e-12, rtol=0,
                 )):
             raise ValueError("Supply a parabolic remote cut, positive radius, and orthonormal directions.")
@@ -553,6 +582,10 @@ class ParabolicOrbit:
         if self.asymptotic_order == 1:
             result = (position,velocity)
             return (*result,-gm*position/np.linalg.norm(position)**3) if include_acceleration else result
+        if self.asymptotic_order >= 3:
+            from .parabolic_series import corrected_parabola
+
+            return corrected_parabola(binary, self, duration, position, velocity, include_acceleration)
         return self._conservative_asymptote(
             binary,duration,radius,peri,tangent,position,velocity,include_acceleration=include_acceleration,
         )
@@ -612,18 +645,20 @@ class ParabolicOrbit:
         return (*result,acceleration)
 
     def force_prefix(self, binary):
+        if self.asymptotic_order >= 3:
+            return SampledIncomingTail(self, binary)
         from .tails import _stf
 
         peri = np.asarray(self.pericenter_direction, dtype=float)
         tensor = binary.mu * (9 * binary.G * binary.mass / 2)**(2 / 3) * _stf(peri, peri)
         return ParabolicQuadrupole(self.cutoff, self.time_origin, tensor, self, binary)
 
-    def prepare(self, binary):
+    def prepare(self, binary, *, center_through_1pn=False):
         from scipy.integrate import quad_vec
 
         from .conventions import InitialState
         from .history import PanelHistory, TailInitialData
-        from .recoil import recoil_fluxes
+        from .recoil import center_flux_1pn, recoil_fluxes
         from .tails import quadrupole_tail_sources
 
         peri, tangent = np.asarray((self.pericenter_direction, self.transverse_direction), dtype=float)
@@ -653,6 +688,8 @@ class ParabolicOrbit:
             cut = self.time_origin+tau*(parameter+parameter**3/3)
             xy = state(parameter) if self.asymptotic_order == 1 else self.state_at(binary, min(cut, self.cutoff))
             leading, next_order, center = recoil_fluxes(binary, *xy)
+            if center_through_1pn:
+                center = center + center_flux_1pn(binary, *xy)
             lag = self.cutoff - self.time_origin - tau * (parameter + parameter**3 / 3)
             return np.stack((leading, next_order, center + lag * (leading + next_order)))
 

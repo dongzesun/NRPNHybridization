@@ -82,6 +82,22 @@ class HereditaryIntegration(unittest.TestCase):
             after = trajectory.body_states(0.5 + 1e-4)[side][0]
             np.testing.assert_allclose((after - before) / 2e-4, rate, rtol=5e-7, atol=2e-11)
 
+    def test_stop_just_beyond_a_regular_step(self):
+        # The requested coordinate time is a few floating-point spacings
+        # beyond an otherwise exact mesh. Retain the cut and the step limit
+        # without introducing nearly zero-width derivative-source panels.
+        start = -2.
+        stop = .5 + 64 * np.finfo(float).eps
+        history = PanelHistory(start, (1,), "almost-aligned-cut")
+        initial = AcceptedHistory(np.array([2.]), history, .5)
+        solve = integrate_hereditary(lambda t, y, h, panel: np.ones_like(y),
+                                     lambda y: y, initial, stop, 1.e-10, 1.e-13, .5)
+        widths = np.diff(solve.boundaries)
+        self.assertEqual(solve.boundaries[-1], stop)
+        self.assertLessEqual(max(widths), .25)
+        self.assertGreater(min(widths), .1)
+        self.assertAlmostEqual(solve.checkpoint.state[0], 2. + stop - start)
+
     def test_rejection_and_checkpoint_resume(self):
         def source(state):
             return state

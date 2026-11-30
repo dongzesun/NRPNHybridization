@@ -77,6 +77,10 @@ class Accuracy:
     causal_tail_split_time: float | None = None
     radiative_tail_split_time: float | None = None
     nonlinear_5pn_sectors: tuple[str, ...] | None = None
+    # Fixed-time, order-reduced logarithmic sector only; local SH matching is separate.
+    tail_of_tail_log_scale: float | None = None
+    tail_of_tail_nodes: int = 64
+    include_5p5pn_2pm: bool = False
 
     @property
     def selected_nonlinear_5pn_sectors(self):
@@ -92,6 +96,15 @@ class Accuracy:
     def __post_init__(self):
         if self.dynamics not in ("newtonian","newtonian+2.5PN",*HEREDITARY_MODELS):
             raise ValueError("Unknown dynamics model.")
+        if not isinstance(self.include_5p5pn_2pm, bool) or (self.include_5p5pn_2pm and self.dynamics not in SH_MODELS):
+            raise ValueError("The local 5.5PN 2PM sector is a boolean option for SH dynamics.")
+        if self.tail_of_tail_log_scale is not None and (
+            self.dynamics not in SH_MODELS or not np.isfinite(self.tail_of_tail_log_scale)
+            or self.tail_of_tail_log_scale <= 0
+        ):
+            raise ValueError("Select SH dynamics and a positive fixed time for the 5.5PN logarithmic tail-of-tail.")
+        if not isinstance(self.tail_of_tail_nodes, int) or self.tail_of_tail_nodes < 2:
+            raise ValueError("The incoming tail-of-tail Gauss rule needs at least two nodes.")
         full = self.dynamics=="full"
         if full and self.waveform_pn is None:
             object.__setattr__(self,"waveform_pn",4.)
