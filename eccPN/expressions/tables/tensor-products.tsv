@@ -1,0 +1,75 @@
+map	target	grade	numerator	denominator	factors
+canonical	m3	5	-4	1	I3/1/ijk W0/1/
+canonical	m3	5	4	1	I3/0/ijk W0/2/
+canonical	m3	5	12	1	I2/0/ij Y1/1/k
+canonical	s2	5	-4	1	J2/1/ij W0/1/
+canonical	s2	5	6	1	J1/0/i Y1/1/j
+canonical	s2	5	-4	1	epsilon/0/abi I2/0/jb Y1/2/a
+canonical	s2	5	-2	1	epsilon/0/abi I2/3/jb W1/0/a
+canonical	s2	5	2	1	epsilon/0/abi I2/1/jb Y1/1/a
+instantaneous	u2	5	-5	7	M2/1/ja M2/4/ai
+instantaneous	u2	5	-2	7	M2/2/ja M2/3/ai
+instantaneous	u2	5	1	7	M2/0/ja M2/5/ai
+instantaneous	u2	5	1	3	epsilon/0/abi M2/4/ja S1/0/b
+instantaneous	u3	5	-9	4	M3/2/jka M2/4/ai
+instantaneous	u3	5	-4	3	M2/3/ai M3/3/jka
+instantaneous	u3	5	-3	4	M3/1/jka M2/5/ai
+instantaneous	u3	5	1	4	M2/0/ai M3/6/jka
+instantaneous	u3	5	1	4	M2/1/ai M3/5/jka
+instantaneous	u3	5	1	4	M2/2/ai M3/4/jka
+instantaneous	u3	5	1	12	M3/0/jka M2/6/ai
+instantaneous	u3	5	12	5	S1/0/i S2/4/jk
+instantaneous	u3	5	-27	5	epsilon/0/abi M2/1/ja S2/4/kb
+instantaneous	u3	5	-12	5	epsilon/0/abi M2/3/kb S2/2/ja
+instantaneous	u3	5	-9	5	epsilon/0/abi M2/0/ja S2/5/kb
+instantaneous	u3	5	-9	20	epsilon/0/abi M3/5/jkb S1/0/a
+instantaneous	u3	5	-8	5	epsilon/0/abi M2/2/ja S2/3/kb
+instantaneous	u3	5	-3	5	epsilon/0/abi M2/4/kb S2/1/ja
+instantaneous	u3	5	-1	5	epsilon/0/abi M2/5/kb S2/0/ja
+instantaneous	u4	3	-102	5	M2/2/kl M2/3/ij
+instantaneous	u4	3	-63	5	M2/1/kl M2/4/ij
+instantaneous	u4	3	-21	5	M2/0/kl M2/5/ij
+instantaneous	u5	3	-710	21	M2/3/ij M3/3/klm
+instantaneous	u5	3	-265	7	M3/2/ijk M2/4/lm
+instantaneous	u5	3	-155	7	M3/1/ijk M2/5/lm
+instantaneous	u5	3	-120	7	M2/2/ij M3/4/klm
+instantaneous	u5	3	-41	7	M2/1/ij M3/5/klm
+instantaneous	u5	3	-34	7	M3/0/ijk M2/6/lm
+instantaneous	u5	3	-15	7	M2/0/ij M3/6/klm
+instantaneous	v2	5	-3	7	M2/0/ai S2/5/ja
+instantaneous	v2	5	-3	7	M2/1/ai S2/4/ja
+instantaneous	v2	5	-1	28	M3/5/ija S1/0/a
+instantaneous	v2	5	4	7	M2/3/ja S2/2/ai
+instantaneous	v2	5	8	7	M2/2/ai S2/3/ja
+instantaneous	v2	5	9	7	M2/5/ja S2/0/ai
+instantaneous	v2	5	17	7	M2/4/ja S2/1/ai
+instantaneous	v2	5	-1	1	epsilon/0/abi S1/0/a S2/4/jb
+instantaneous	v2	5	-5	168	epsilon/0/aci M2/2/ab M3/4/jbc
+instantaneous	v2	5	-3	112	epsilon/0/aci M2/1/ab M3/5/jbc
+instantaneous	v2	5	3	14	epsilon/0/aci M2/3/ab M3/3/jbc
+instantaneous	v2	5	3	112	epsilon/0/aci M2/0/ab M3/6/jbc
+instantaneous	v2	5	15	56	epsilon/0/aci M3/0/jbc M2/6/ab
+instantaneous	v2	5	113	112	epsilon/0/aci M3/1/jbc M2/5/ab
+instantaneous	v2	5	353	336	epsilon/0/aci M3/2/jbc M2/4/ab
+instantaneous	v3	3	-2	1	M2/4/jk S1/0/i
+instantaneous	v3	3	-1	2	epsilon/0/abi M2/1/kb M2/4/ja
+instantaneous	v3	3	1	10	epsilon/0/abi M2/0/kb M2/5/ja
+instantaneous	v4	3	-65	6	M2/4/kl S2/1/ij
+instantaneous	v4	3	-35	3	M2/3/kl S2/2/ij
+instantaneous	v4	3	-25	3	M2/2/ij S2/3/kl
+instantaneous	v4	3	-25	6	M2/1/ij S2/4/kl
+instantaneous	v4	3	-19	6	M2/5/kl S2/0/ij
+instantaneous	v4	3	-11	6	M2/0/ij S2/5/kl
+instantaneous	v4	3	-11	12	M3/5/jkl S1/0/i
+instantaneous	v4	3	-11	12	epsilon/0/abi M3/2/klb M2/4/ja
+instantaneous	v4	3	-5	6	epsilon/0/abi M2/3/ja M3/3/klb
+instantaneous	v4	3	-5	12	epsilon/0/abi M2/2/ja M3/4/klb
+instantaneous	v4	3	-1	12	epsilon/0/abi M3/1/klb M2/5/ja
+instantaneous	v4	3	1	12	epsilon/0/abi M2/0/ja M3/6/klb
+instantaneous	v4	3	1	20	epsilon/0/abi M3/0/klb M2/6/ja
+instantaneous	v4	3	37	60	epsilon/0/abi M2/1/ja M3/5/klb
+memory	u2	5	-2	7	M2/3/ai M2/3/ja
+memory	u3	5	-1	3	M2/3/ai M3/4/jka
+memory	u3	5	-4	5	epsilon/0/abi M2/3/ja S2/3/kb
+memory	u4	3	2	5	M2/3/ij M2/3/kl
+memory	u5	3	20	21	M2/3/ij M3/4/klm

@@ -1,0 +1,117 @@
+quantity	grade	slot	u	s	w	coefficient
+mechanical_E	6	0	4	0	0	(-6160*lh*nu + 18469*nu + 315)/840
+mechanical_E	6	0	3	2	0	22*lh*nu + 7*nu**3/2 + 51*nu**2/4 - 123*pi**2*nu/64 + 803*nu/840 + 3/2
+mechanical_E	6	0	3	0	1	(-49280*lh*nu + 3360*nu**3 - 35280*nu**2 - 161928*nu + 4305*pi**2*nu + 8400)/6720
+mechanical_E	6	0	2	4	0	nu*(6*nu**2 + 41*nu/4 - 731/48)
+mechanical_E	6	0	2	2	1	(-324*nu**3 - 815*nu**2 + 248*nu + 12)/16
+mechanical_E	6	0	2	0	2	(-108*nu**3 + 406*nu**2 - 194*nu + 135)/16
+mechanical_E	6	0	1	6	0	5*nu*(5*nu**2 - 5*nu + 1)/16
+mechanical_E	6	0	1	4	1	3*nu*(-55*nu**2 + 28*nu - 3)/16
+mechanical_E	6	0	1	2	2	3*nu*(125*nu**2 - 25*nu - 7)/16
+mechanical_E	6	0	1	0	3	(325*nu**3 + 116*nu**2 - 215*nu + 55)/16
+mechanical_E	6	0	0	0	4	7*(-323*nu**3 + 238*nu**2 - 59*nu + 5)/128
+mechanical_E	4	0	3	0	0	-(15*nu + 2)/4
+mechanical_E	4	0	2	2	0	(12*nu**2 + 69*nu + 4)/8
+mechanical_E	4	0	2	0	1	(4*nu**2 - 55*nu + 14)/8
+mechanical_E	4	0	1	4	0	3*nu*(3*nu - 1)/8
+mechanical_E	4	0	1	2	1	nu*(1 - 15*nu)/4
+mechanical_E	4	0	1	0	2	(-27*nu**2 - 23*nu + 21)/8
+mechanical_E	4	0	0	0	3	5*(13*nu**2 - 7*nu + 1)/16
+mechanical_E	2	0	2	0	0	1/2
+mechanical_E	2	0	1	2	0	nu/2
+mechanical_E	2	0	1	0	1	(nu + 3)/2
+mechanical_E	2	0	0	0	2	3*(1 - 3*nu)/8
+mechanical_E	0	0	1	0	0	-1
+mechanical_E	0	0	0	0	1	1/2
+schott_E	5	0	2	1	1	8*nu/5
+schott_E	7	0	4	1	0	32*nu*(1 - 4*nu)/105
+schott_E	7	0	3	3	0	-4*nu*(484*nu + 5)/105
+schott_E	7	0	3	1	1	4*nu*(184*nu - 79)/35
+schott_E	7	0	2	5	0	-16*nu
+schott_E	7	0	2	3	1	2*nu*(6*nu + 77)/5
+schott_E	7	0	2	1	2	-2*nu*(168*nu + 271)/35
+schott_E	9	0	5	1	0	16*nu*(-200*nu**2 + 774*nu - 181)/945
+schott_E	9	0	4	3	0	-2*nu*(34784*nu**2 + 3723*nu + 72714)/945
+schott_E	9	0	4	1	1	4*nu*(5448*nu**2 + 478*nu + 8127)/315
+schott_E	9	0	3	5	0	nu*(-17432*nu**2 + 49870*nu + 74315)/315
+schott_E	9	0	3	3	1	2*nu*(77480*nu**2 - 97075*nu - 170087)/945
+schott_E	9	0	3	1	2	nu*(-45200*nu**2 + 24400*nu + 26561)/315
+schott_E	9	0	2	7	0	-4*nu*(14*nu + 5)
+schott_E	9	0	2	5	1	nu*(3*nu**2 + 234*nu + 59/2)
+schott_E	9	0	2	3	2	nu*(-756*nu**2 - 10305*nu + 53)/35
+schott_E	9	0	2	1	3	nu*(36288*nu**2 + 72756*nu - 10139)/630
+schott_E	9	0	0	0	1	delta*recoil_v
+schott_E	10	0	6	0	0	2216*nu**2/1575
+schott_E	10	0	5	2	0	-56*nu**2/5
+schott_E	10	0	5	0	1	8114*nu**2/525
+schott_E	10	0	4	4	0	4416*nu**2/35
+schott_E	10	0	4	2	1	-55556*nu**2/525
+schott_E	10	0	4	0	2	-332*nu**2/75
+schott_E	10	0	3	6	0	2768*nu**2/3
+schott_E	10	0	3	4	1	-55666*nu**2/35
+schott_E	10	0	3	2	2	367708*nu**2/525
+schott_E	10	0	3	0	3	-74314*nu**2/1575
+schott_E	11	0	6	1	0	8*nu*(-29864*nu**3 + 25926*nu**2 - 221563*nu + 54237)/31185
+schott_E	11	0	5	3	0	nu*(14469840*lh*nu - 4498560*lh - 12328640*nu**3 + 837700*nu**2 - 51124121*nu + 5103945*pi**2*nu - 2772000*pi**2 - 27245383)/51975
+schott_E	11	0	5	1	1	nu*(112*lh*nu - 3456*lh/35 + 1128056*nu**3/6237 - 82052*nu**2/10395 - 1343*pi**2*nu/10 + 21743021*nu/31185 + 128391533/155925 + 352*pi**2/3)
+schott_E	11	0	4	5	0	nu*(2800*lh*nu + 11108*lh/15 - 3171548*nu**3/10395 + 2425145*nu**2/2079 - 60959917*nu/10395 + 1323*pi**2*nu/8 - 2800*pi**2/3 - 63146497/20790)
+schott_E	11	0	4	3	1	nu*(-2864*lh*nu - 28424*lh/21 + 9678752*nu**3/10395 - 4344766*nu**2/3465 - 5355*pi**2*nu/16 + 17025131*nu/2310 + 67743007/20790 + 4160*pi**2/3)
+schott_E	11	0	4	1	2	nu*(2592*lh*nu/5 + 17316*lh/35 - 351224*nu**3/495 + 205060*nu**2/693 - 9570757*nu/4950 + 2079*pi**2*nu/16 - 432*pi**2 - 7910053/17325)
+schott_E	11	0	3	7	0	nu*(-3536320*nu**3 + 23155760*nu**2 - 82453580*nu + 65456617)/34650
+schott_E	11	0	3	5	1	nu*(19385840*nu**3 - 70087280*nu**2 + 125063075*nu - 134676689)/34650
+schott_E	11	0	3	3	2	nu*(-23279744*nu**3 + 32759576*nu**2 - 21352544*nu + 50118293)/20790
+schott_E	11	0	3	1	3	nu*(6786832*nu**3 - 2386024*nu**2 + 311217*nu - 3631015)/6930
+schott_E	11	0	2	9	0	6*nu*(-21*nu**2 + 6*nu - 10)
+schott_E	11	0	2	7	1	nu*(14*nu**3 + 3409*nu**2 - 94*nu + 489)/4
+schott_E	11	0	2	5	2	nu*(-36*nu**3 - 60201*nu**2/28 + 3957*nu/28 - 1775/28)
+schott_E	11	0	2	3	3	nu*(66528*nu**3 + 926316*nu**2 - 152321*nu + 1615)/420
+schott_E	11	0	2	1	4	nu*(-352*nu**3 - 5178*nu**2/7 + 4495*nu/18 - 188431/13860)
+schott_E	11	0	1	3	0	-3*delta*nu*recoil_n/2
+schott_E	11	0	1	2	0	3*delta*nu*recoil_v/2
+schott_E	11	0	1	1	1	2*delta*nu*recoil_n
+schott_E	11	0	1	0	1	3*delta*recoil_v*(nu + 1)
+schott_E	11	0	0	0	2	3*delta*recoil_v*(1/2 - 2*nu)
+mechanical_J	6	0	3	0	0	-44*lh*nu/3 + nu**3 - 7*nu**2 - 5199*nu/280 + 41*pi**2*nu/32 + 5/2
+mechanical_J	6	0	2	2	0	(-324*nu**3 - 951*nu**2 - 287*nu + 12)/24
+mechanical_J	6	0	2	0	1	-9*nu**3 + 105*nu**2/4 - 161*nu/6 + 45/4
+mechanical_J	6	0	1	4	0	3*nu*(-11*nu**2 - 2*nu + 2)/8
+mechanical_J	6	0	1	2	1	nu*(75*nu**2/4 + 7*nu/4 - 3)
+mechanical_J	6	0	1	0	2	(195*nu**3 + 106*nu**2 - 142*nu + 33)/8
+mechanical_J	6	0	0	0	3	(-323*nu**3 + 238*nu**2 - 59*nu + 5)/16
+mechanical_J	4	0	2	0	0	nu**2 - 41*nu/4 + 7/2
+mechanical_J	4	0	1	2	0	-nu*(5*nu/2 + 1)
+mechanical_J	4	0	1	0	1	-9*nu**2/2 - 5*nu + 7/2
+mechanical_J	4	0	0	0	2	3*(13*nu**2 - 7*nu + 1)/8
+mechanical_J	2	0	1	0	0	nu + 3
+mechanical_J	2	0	0	0	1	(1 - 3*nu)/2
+mechanical_J	0	0	0	0	0	1
+schott_J	5	0	2	1	0	-8*nu/5
+schott_J	7	0	3	1	0	8*nu*(169*nu + 17)/105
+schott_J	7	0	2	3	0	2*nu*(439 - 72*nu)/35
+schott_J	7	0	2	1	1	8*nu*(11*nu - 280)/105
+schott_J	9	0	4	1	0	2*nu*(7954*nu**2 + 4013*nu + 15479)/315
+schott_J	9	0	3	3	0	nu*(64422*nu**2 - 28580*nu - 53687)/945
+schott_J	9	0	3	1	1	nu*(-30500*nu**2 + 8232*nu + 28657)/315
+schott_J	9	0	2	5	0	2*nu*(-194*nu**2 + 3728*nu + 993)/63
+schott_J	9	0	2	3	1	nu*(10022*nu**2 - 179210*nu - 2247)/630
+schott_J	9	0	2	1	2	nu*(10500*nu**2 + 97466*nu - 15469)/630
+schott_J	9	0	0	0	0	delta*recoil_v
+schott_J	10	0	5	0	0	1604*nu**2/225
+schott_J	10	0	4	2	0	7394*nu**2/525
+schott_J	10	0	4	0	1	27976*nu**2/525
+schott_J	10	0	3	4	0	-3072*nu**2/7
+schott_J	10	0	3	2	1	272308*nu**2/525
+schott_J	10	0	3	0	2	-19108*nu**2/225
+schott_J	11	0	5	1	0	nu*(405820800*lh*nu - 900599040*lh + 895087200*nu**3 + 306530400*nu**2 - 946308825*pi**2*nu + 7448446680*nu + 731808000*pi**2 + 7632267608)/6237000
+schott_J	11	0	4	3	0	nu*(-1520*lh*nu - 3900*lh/7 + 325288*nu**3/693 - 1694351*nu**2/6930 - 3711*pi**2*nu/16 + 45205229*nu/10395 + 37503293/17325 + 640*pi**2)
+schott_J	11	0	4	1	1	nu*(2592*lh*nu/5 + 93428*lh/175 - 133165*nu**3/231 - 6987*nu**2/154 - 24968533*nu/11550 + 11133*pi**2*nu/80 - 432*pi**2 - 124562609/173250)
+schott_J	11	0	3	5	0	nu*(6645150*nu**3 - 13992495*nu**2 + 34167115*nu - 43062026)/34650
+schott_J	11	0	3	3	1	nu*(-13924622*nu**3 + 7753380*nu**2 - 24572313*nu + 39632542)/20790
+schott_J	11	0	3	1	2	nu*(4993432*nu**3 - 138389*nu**2 + 60890*nu - 3763208)/6930
+schott_J	11	0	2	7	0	nu*(-1640*nu**3 + 125284*nu**2 - 942*nu + 21417)/396
+schott_J	11	0	2	5	1	nu*(91554*nu**3 - 4204061*nu**2 + 9740*nu - 55176)/2772
+schott_J	11	0	2	3	2	nu*(-475854*nu**3 + 31145093*nu**2 - 4825652*nu - 121533)/13860
+schott_J	11	0	2	1	3	nu*(-779828*nu**3 - 4496563*nu**2 + 1558601*nu - 111450)/4620
+schott_J	11	0	1	1	0	2*delta*nu*recoil_n
+schott_J	11	0	1	0	0	3*delta*recoil_v*(nu + 1)
+schott_J	11	0	0	0	1	3*delta*recoil_v*(1/2 - 2*nu)

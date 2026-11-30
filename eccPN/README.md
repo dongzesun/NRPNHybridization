@@ -38,6 +38,11 @@ small-eccentricity expansion or post-adiabatic expansion. On this trajectory,
 `compute_radiation` evaluates the strain and news through relative 3PN on
 the same history.
 
+The [equations for 3PN phasing](expressions/README.md) derive the retarded force,
+the matching to harmonic worldlines and the radiation on this orbit. The accompanying
+coefficient tables and symbolic calculations let you reconstruct the source derivatives
+and the local force at a general eccentric state.
+
 Here $G=c=m=1$. Two bodies with mass ratio 3 approach on a parabolic
 orbit. The input 32 is the Newtonian pericenter parameter in units of
 $Gm/c^2$. The actual closest approach follows from the evolved trajectory.
