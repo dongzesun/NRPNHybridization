@@ -8,6 +8,29 @@ post-Newtonian (PN) model adds corrections in powers of $v/c$ to Newtonian gravi
 Install with `python -m pip install ./eccPN` from the NRPNHybridization root.
 Requires Python 3.10 or later, NumPy and SciPy.
 
+## A radiative capture
+
+Two bodies with mass ratio $m_1/m_2=3$ approach on a parabolic orbit.
+They lose enough energy to gravitational waves on their first close passage
+to become bound. The animation follows them through two returns. Both
+calculations start with the same incoming orbit and use the same 4PN
+conservative force. The blue circle traces the orbit with radiation reaction
+through 5.5PN. The orange square traces the orbit with radiation reaction
+through 4.5PN.
+
+![Two views of the same capture. The 5.5PN and 4.5PN markers follow nearly overlapping paths but return to closest approach at different times.](assets/radiative-capture.gif)
+
+Each marker shows the position of one body relative to the other at the
+source time printed below the panels. The other body is at the origin (+).
+The left panel shows the whole orbit.
+The right enlarges the region around closest approach. Gray curves show
+the complete paths, and color traces the motion up to the displayed time.
+Playback slows near each close passage. When the 5.5PN orbit reaches its
+third pericenter at a separation of $29\,Gm/c^2$, the 4.5PN orbit has
+already passed its third pericenter and moved out to $5.92\times10^3\,Gm/c^2$.
+Here $m=m_1+m_2$. The [capture notebook](diagnostics/capture-phases.ipynb)
+gives the times and directions of all three close passages.
+
 ## Evolving the orbit
 
 In standard harmonic coordinates, the separation
