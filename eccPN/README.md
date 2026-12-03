@@ -8,28 +8,26 @@ post-Newtonian (PN) model adds corrections in powers of $v/c$ to Newtonian gravi
 Install with `python -m pip install ./eccPN` from the NRPNHybridization root.
 Requires Python 3.10 or later, NumPy and SciPy.
 
-## A radiative capture
+## Four orbits with the same position and velocity
 
-Two bodies with mass ratio $m_1/m_2=3$ approach on a parabolic orbit.
-They lose enough energy to gravitational waves on their first close passage
-to become bound. The animation follows them through two returns. Both
-calculations start with the same incoming orbit and use the same 4PN
-conservative force. The blue circle traces the orbit with radiation reaction
-through 5.5PN. The orange square traces the orbit with radiation reaction
-through 4.5PN.
+The blue circle follows a binary with mass ratio $m_1/m_2=3$. The bodies
+approach on a parabolic orbit and become bound on their first close passage.
+After their sixth close passage, we set $t=0$ as they move apart through
+$r=100M$. Here $M=m_1+m_2$ and $G=c=1$.
 
-![Two views of the same capture. The 5.5PN and 4.5PN markers follow nearly overlapping paths but return to closest approach at different times.](assets/radiative-capture.gif)
+Three other binaries are already bound before the match. Their modeled
+histories begin $2{,}000M$, $1.2\times10^6 M$, and $2.1\times10^6 M$ earlier.
+We fit each one to the capture's relative position and velocity at $t=0$.
+The animation pauses there for five seconds. All four then evolve with the
+same equations and retain the radiation emitted along their own past orbits.
 
-Each marker shows the position of one body relative to the other at the
-source time printed below the panels. The other body is at the origin (+).
-The left panel shows the whole orbit.
-The right enlarges the region around closest approach. Gray curves show
-the complete paths, and color traces the motion up to the displayed time.
-Playback slows near each close passage. When the 5.5PN orbit reaches its
-third pericenter at a separation of $29\,Gm/c^2$, the 4.5PN orbit has
-already passed its third pericenter and moved out to $5.92\times10^3\,Gm/c^2$.
-Here $m=m_1+m_2$. The [capture notebook](diagnostics/capture-phases.ipynb)
-gives the times and directions of all three close passages.
+![A parabolic capture and three bound histories converge at the match. The markers then trace their relative orbits through the next close passages.](diagnostics/prescribed-past-media/matched-orbits.gif)
+
+By $t=6.5\times10^6 M$, the binary with the shortest history has reached
+pericenter three more times. The capture and the other two binaries have
+each returned six times. The notebook compares the arrival times, the
+accumulated orbital phase and the three quadrupole strain modes.
+[Past-history comparison](diagnostics/prescribed-past.ipynb)
 
 ## Evolving the orbit
 
