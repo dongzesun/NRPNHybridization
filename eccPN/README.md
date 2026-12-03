@@ -23,11 +23,12 @@ same equations and retain the radiation emitted along their own past orbits.
 
 ![A parabolic capture and three bound histories converge at the match. The markers then trace their relative orbits through the next close passages.](diagnostics/prescribed-past-media/matched-orbits.gif)
 
-By $t=6.5\times10^6 M$, the binary with the shortest history has reached
-pericenter three more times. The capture and the other two binaries have
-each returned six times. The notebook compares the arrival times, the
-accumulated orbital phase and the three quadrupole strain modes.
-[Past-history comparison](diagnostics/prescribed-past.ipynb)
+By $t=8.7\times10^6 M$ after the match, the binary with the shortest
+bound history has returned to pericenter four times. The capture and the
+two binaries with longer histories have each returned eleven times.
+The notebook compares their pericenter times, accumulated orbital phases
+and quadrupole strain modes.
+[Past-history comparison](diagnostics/prescribed-past.ipynb) · [PowerPoint slides](slides/eccPN.pptx)
 
 ## Evolving the orbit
 
